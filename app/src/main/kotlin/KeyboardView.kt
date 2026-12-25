@@ -26,6 +26,8 @@ interface KeyHost {
     fun onDeleteSwipe(steps: Int, done: Boolean)
     fun onCursor(steps: Int)
     fun onGlide(points: List<FloatArray>)
+    /** Parmak gezerken: o ana kadarki yol. */
+    fun onGliding(points: List<FloatArray>)
     fun onHold(key: Key): Boolean
     fun onPress()
 }
@@ -54,7 +56,6 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
     private val rect = RectF()
     private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val trail = ArrayList<FloatArray>()
-    private val trailPath = Path()
     private val access = Access()
 
     init { ViewCompat.setAccessibilityDelegate(this, access) }
@@ -148,16 +149,23 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
         if (trail.size > 1 && Prefs.glideTrail) drawTrail(canvas)
     }
 
+    /** Parmağın izi: uçta kalın, geriye doğru incelip solar. */
     private fun drawTrail(canvas: Canvas) {
-        val now = SystemClock.uptimeMillis()
-        val from = trail.indexOfFirst { now - it[2].toLong() - trailBase < 260 }
+        val now = SystemClock.uptimeMillis() - trailBase
+        val from = trail.indexOfFirst { now - it[2] < TRAIL }
         if (from < 0) { trail.clear(); return }
-        trailPath.reset()
-        trailPath.moveTo(trail[from][0], trail[from][1])
-        for (i in from + 1 until trail.size) trailPath.quadTo(trail[i - 1][0], trail[i - 1][1], (trail[i - 1][0] + trail[i][0]) / 2, (trail[i - 1][1] + trail[i][1]) / 2)
-        trailPaint.color = palette.accent.alpha(.75f)
-        trailPaint.strokeWidth = dp(5f)
-        canvas.drawPath(trailPath, trailPaint)
+        val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), 215)
+        for (i in maxOf(from, 1) until trail.size) {
+            val a = trail[i - 1]
+            val b = trail[i]
+            val fresh = (1f - (now - b[2]) / TRAIL).coerceIn(0f, 1f)
+            // Kelimenin başı da bütün iz boyunca biraz incelir; yoksa hızlı çizilen iz düz bir şerit olur.
+            val along = .35f + .65f * i / trail.size
+            trailPaint.color = blend(palette.key, palette.accent, .3f + .7f * fresh)
+            trailPaint.strokeWidth = dp(1.5f) + dp(9.5f) * fresh * along
+            canvas.drawLine(a[0], a[1], b[0], b[1], trailPaint)
+        }
+        canvas.restoreToCount(layer)
         postInvalidateOnAnimation()
     }
 
@@ -176,6 +184,7 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
 
     private val pointers = LinkedHashMap<Int, Pointer>()
     private var trailBase = 0L
+    private var lastGuess = 0L
 
     private fun hit(x: Float, y: Float): Key? {
         val row = rows.getOrNull((y / rowHeight).toInt().coerceIn(0, rows.size - 1)) ?: return null
@@ -205,8 +214,11 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
                 val p = pointers[e.getPointerId(i)] ?: continue
                 if (p.dead) continue
                 if (p.key.letter && p.points.isEmpty()) p.points += point(p.x, p.y)
-                if (glideAllowed && p.key.letter && !p.options && pointers.size == 1) {
-                    for (h in 0 until e.historySize) p.points += point(e.getHistoricalX(i, h), e.getHistoricalY(i, h))
+                if (glideAllowed && p.key.letter && pointers.size == 1) {
+                    for (h in 0 until e.historySize) {
+                        p.points += point(e.getHistoricalX(i, h), e.getHistoricalY(i, h))
+                        if (p.glide) trail += floatArrayOf(e.getHistoricalX(i, h), e.getHistoricalY(i, h), (e.getHistoricalEventTime(h) - trailBase).toFloat())
+                    }
                     p.points += point(e.getX(i), e.getY(i))
                 }
                 move(p, e.getX(i), e.getY(i), e.eventTime)
@@ -221,8 +233,13 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
         val dx = x - p.x
         val dy = y - p.y
         when {
-            p.options -> popup.move(x + left())
-            p.glide -> { if (trail.isEmpty()) trailBase = time; trail += floatArrayOf(x, y, (time - trailBase).toFloat()); invalidate() }
+            // İlk harfte beklenip seçenekler açılmış olsa da parmak uzaklaşınca kaydırma başlar.
+            p.options -> if (canGlide(p) && (dy > rowHeight * .7f || popup.away(x + left(), y + top(), unit * .6f))) startGlide(p, x, y, time) else popup.move(x + left())
+            p.glide -> {
+                trail += floatArrayOf(x, y, (time - trailBase).toFloat())
+                invalidate()
+                if (time - lastGuess > 70) { lastGuess = time; host.onGliding(ArrayList(p.points)) }
+            }
             p.key.act == Do.SPACE && Prefs.spaceCursor && (p.swipe || abs(dx) > dp(14f)) -> {
                 removeCallbacks(p.hold)
                 p.swipe = true
@@ -235,13 +252,7 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
                 val s = (-dx / dp(16f)).toInt().coerceAtLeast(0)
                 if (s != p.steps) { p.steps = s; host.onDeleteSwipe(s, false) }
             }
-            p.key.letter && glideAllowed && pointers.size == 1 && hypot(dx, dy) > unit * .85f && time - p.time < 700 -> {
-                removeCallbacks(p.hold)
-                popup.hide()
-                p.glide = true
-                trail.clear()
-                invalidate()
-            }
+            canGlide(p) && hypot(dx, dy) > unit * .85f -> startGlide(p, x, y, time)
             p.key.act == Do.TEXT && hypot(dx, dy) > unit * .5f -> hit(x, y)?.let { k ->
                 // Parmak kayarsa bırakıldığı tuş sayılır.
                 if (k !== p.key && k.act == Do.TEXT) {
@@ -256,6 +267,21 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
         }
     }
 
+    private fun canGlide(p: Pointer) = p.key.letter && glideAllowed && pointers.size == 1
+
+    private fun startGlide(p: Pointer, x: Float, y: Float, time: Long) {
+        removeCallbacks(p.hold)
+        popup.hide()
+        p.options = false
+        p.glide = true
+        trail.clear()
+        trailBase = time
+        lastGuess = time
+        trail += floatArrayOf(p.x, p.y, 0f)
+        trail += floatArrayOf(x, y, 0f)
+        invalidate()
+    }
+
     private fun held(p: Pointer) {
         if (pointers[p.id] !== p) return
         val k = p.key
@@ -263,7 +289,6 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
             k.act == Do.DELETE -> { p.steps++; host.onDelete(p.steps); postDelayed(p.hold, if (p.steps > 14) 90 else 48) }
             k.more.isNotEmpty() -> {
                 p.options = true
-                p.points.clear()
                 val items = if (shift > 0 && k.letter) k.more.map { if (it == "ß") it else it.uppercase() } else k.more
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 popup.options(items, k.x + left(), k.y + top(), k.w, k.h, palette)
@@ -295,6 +320,8 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
         popup.hide()
         invalidate()
     }
+
+    private companion object { const val TRAIL = 750f }
 
     private fun left(): Float = offset().first
     private fun top(): Float = offset().second
@@ -399,6 +426,8 @@ class PopupLayer(context: Context) : View(context) {
         val i = ((x - box.left) / cell).toInt().coerceIn(0, items.size - 1)
         if (i != picked) { picked = i; performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE); invalidate() }
     }
+    /** Parmak seçeneklerin yanından ya da üstünden iyice uzaklaştı mı? */
+    fun away(x: Float, y: Float, by: Float) = x < box.left - by || x > box.right + by || y < box.top - by
     fun chosen(): String? = if (single) null else items.getOrNull(picked)
     fun hide() { if (items.isNotEmpty()) { items = emptyList(); invalidate() } }
 

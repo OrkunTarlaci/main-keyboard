@@ -168,7 +168,7 @@ class WordsView(context: Context, private val ime: Ime, private val palette: Pal
         ink.textSize = dp(17f)
         cells.forEachIndexed { i, s ->
             if (i == down) { fill.color = palette.text.alpha(.12f); canvas.drawRoundRect(i * w + dp(3f), dp(2f), (i + 1) * w - dp(3f), height - dp(2f), dp(9f), dp(9f), fill) }
-            if (i > 0) { fill.color = palette.text.alpha(.14f); canvas.drawRect(i * w - dp(.5f), height * .3f, i * w + dp(.5f), height * .7f, fill) }
+            if (i > 0 && s != null && cells[i - 1] != null) { fill.color = palette.text.alpha(.14f); canvas.drawRect(i * w - dp(.5f), height * .3f, i * w + dp(.5f), height * .7f, fill) }
             if (s == null) return@forEachIndexed
             ink.color = if (i == 1 && strong) palette.accent else palette.text
             ink.isFakeBoldText = i == 1 && strong

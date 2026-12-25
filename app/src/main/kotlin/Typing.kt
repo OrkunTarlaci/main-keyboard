@@ -221,6 +221,27 @@ class Typing(private val ime: Ime) {
         if (done) { edit { if (from < end) commitText("", 1) }; context(false) } else edit { setSelection(e.startOffset + end, e.startOffset + from) }
     }
 
+    private var guessing = false
+
+    /** Parmak gezerken o ana kadarki yolun kelimesini şeritte gösterir; metne dokunmaz. */
+    fun gliding(points: List<FloatArray>) {
+        if (guessing) return
+        guessing = true
+        val keys = ime.keyMap()
+        val code = lang.code
+        val l = lang
+        val before = previous
+        val upper = ime.board.shift
+        val mine = turn
+        app.worker.execute {
+            val best = app.brain.engine(code).glide(points, before, l, keys).firstOrNull()
+            main.post {
+                guessing = false
+                if (mine == turn && best != null) ime.showHints(Hints(listOf(when (upper) { 2 -> l.upper(best); 1 -> l.upper(best.take(1)) + best.drop(1); else -> best })))
+            }
+        }
+    }
+
     fun glide(points: List<FloatArray>) {
         val keys = ime.keyMap()
         val code = lang.code

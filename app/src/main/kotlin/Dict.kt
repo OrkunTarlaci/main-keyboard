@@ -291,7 +291,7 @@ class GlideCost(private val path: List<FloatArray>, private val keys: KeyMap) {
     fun step(state: FloatArray, last: FloatArray?, key: FloatArray, start: Boolean): FloatArray {
         val out = FloatArray(m) { INF }
         if (start) {
-            for (j in 0 until min(m, 4)) out[j] = near(j, key) * 1.3f + j * gap * .6f
+            for (j in 0 until min(m, 4)) out[j] = near(j, key) * 2f + j * gap * .6f
             return out
         }
         val straight = if (last == null) 0f else hypot(key[0] - last[0], key[1] - last[1])
@@ -303,7 +303,7 @@ class GlideCost(private val path: List<FloatArray>, private val keys: KeyMap) {
                 if (state[k] >= low) continue
                 val arc = (j - k) * gap
                 // Yol iki harf arasındaki düz çizgiden ne kadar uzunsa o kadar olası değil.
-                val v = state[k] + if (arc >= straight) (arc - straight) * .55f else (straight - arc) * .8f
+                val v = state[k] + if (arc >= straight) max(0f, arc - straight - .2f) * .9f else max(0f, straight - arc - SLACK) * .8f
                 if (v < low) low = v
             }
             out[j] = low + d
@@ -335,12 +335,14 @@ class GlideCost(private val path: List<FloatArray>, private val keys: KeyMap) {
 
     companion object {
         const val INF = 1000f
+        /** Köşeyi kesen parmağın yolu iki harfin arasından bu kadar kısa olabilir. */
+        const val SLACK = .9f
 
         /** Ham dokunuş noktalarını eşit aralıklı en çok 40 noktaya indirir. */
         fun resample(points: List<FloatArray>): List<FloatArray> {
             var total = 0f
             for (i in 1 until points.size) total += hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
-            val n = (total / .3f).toInt().coerceIn(3, 40)
+            val n = (total / .3f).toInt().coerceIn(3, 64)
             val step = total / (n - 1)
             if (step <= 0f) return List(3) { points.first() }
             val out = ArrayList<FloatArray>(n).apply { add(points.first()) }

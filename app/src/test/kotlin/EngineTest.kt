@@ -75,6 +75,30 @@ class EngineTest {
         assertTrue(hit >= 15 && top3 >= 18)
     }
 
+    /** Gerçek parmak: harfin tam ortasından geçmez, köşeleri keser, sonda biraz taşar. */
+    @Test fun titrekKaydirma() {
+        val list = ("naber merhaba nasılsın tamam güzel evet hayır teşekkürler görüşürüz yarın bugün akşam sabah okul para araba telefon bilgisayar neden çünkü " +
+            "gidiyorum geliyorum yapıyorum istiyorum seviyorum biliyorum bekle hemen şimdi sonra belki lazım kardeşim abi hocam nerede kaç saat gün hafta").split(' ')
+        val lang = langs.getValue("tr")
+        for (noise in listOf(.2f, .35f, .5f)) {
+            val r = java.util.Random(7)
+            var hit = 0; var top = 0; var all = 0
+            for (w in list) repeat(3) {
+                val c = w.map { ch -> trKeys[ch]!!.let { floatArrayOf(it[0] + r.nextGaussian().toFloat() * noise, it[1] + r.nextGaussian().toFloat() * noise * .8f) } }
+                val raw = ArrayList<FloatArray>()
+                for (i in 0 until c.size - 1) { val n = (kotlin.math.hypot(c[i + 1][0] - c[i][0], c[i + 1][1] - c[i][1]) / .1f).toInt().coerceAtLeast(1); for (s in 0 until n) { val t = s / n.toFloat(); raw += floatArrayOf(c[i][0] + (c[i + 1][0] - c[i][0]) * t, c[i][1] + (c[i + 1][1] - c[i][1]) * t) } }
+                raw += c.last()
+                val soft = raw.indices.map { i -> val n = raw.subList(maxOf(0, i - 5), minOf(raw.size, i + 6)); floatArrayOf(n.map { it[0] }.average().toFloat(), n.map { it[1] }.average().toFloat()) }
+                val got = tr.glide(soft, null, lang, trKeys).map { it.lowercase(lang.locale) }
+                all++
+                if (got.firstOrNull() == w) hit++ else if (noise < .4f) println("  $noise $w -> $got")
+                if (w in got) top++
+            }
+            println("titrek $noise: ilk $hit/$all, listede $top/$all")
+            if (noise < .3f) assertTrue(hit >= all * .9 && top >= all * .95)
+        }
+    }
+
     @Test fun hiz() {
         val list = listOf("merhaba", "bilgisayarımdan", "gorusmek", "a", "ka", "teşekkür", "çalışıyorm", "xqzwk", "güncellemeleri")
         repeat(3) { list.forEach { hints(it, "çok") } }

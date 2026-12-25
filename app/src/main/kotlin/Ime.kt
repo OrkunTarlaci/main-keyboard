@@ -380,7 +380,7 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
     private fun layoutKeys() {
         val f = if (inner != null) Field.TEXT else field
         board.spaceText = if (Prefs.languageList.size > 1 || translate != null || lang.code != Prefs.language) lang.data.name else ""
-        board.glideAllowed = Prefs.glide && f == Field.TEXT && kind == Board.LETTERS && !lang.converts && lang.spaces && lang.code != "ko" && lang.code != "vi"
+        board.glideAllowed = Prefs.glide && (f == Field.TEXT || f == Field.URL) && kind == Board.LETTERS && !lang.converts && lang.spaces && lang.code != "ko" && lang.code != "vi"
         val label = info.actionLabel?.toString()?.takeIf { info.actionId != 0 && it.length <= 8 }
         board.enterText = label
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
@@ -464,6 +464,7 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         if (to != cursorAt) { cursorAt = to; c.setSelection(cursorFrom + to, cursorFrom + to) }
     }
     override fun onGlide(points: List<FloatArray>) = typing.glide(points)
+    override fun onGliding(points: List<FloatArray>) = typing.gliding(points)
 
     /** Harf yazıldı: tek seferlik büyük harf kapanır. */
     fun consumeShift() { if (board.shift == 1) { board.shift = 0; shiftByHand = false } }
