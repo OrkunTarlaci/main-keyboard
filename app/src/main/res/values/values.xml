@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Main Keyboard</string>
+    <string name="all_languages">Bütün diller</string>
+    <color name="icon_background">#0B1B33</color>
+    <style name="Klavye" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/settings_background</item>
+        <item name="android:colorBackground">@color/settings_background</item>
+        <item name="android:colorAccent">#B3CBEF</item>
+    </style>
+    <color name="settings_background">#16191E</color>
+    <style name="Klavye.Clear" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>
