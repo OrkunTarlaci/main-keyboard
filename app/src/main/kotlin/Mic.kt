@@ -20,9 +20,10 @@ import kotlin.math.sqrt
  * Kısık arka plan sesini ayıklar. Ses iki ölçüye bakılarak geçer: yeterince yüksek mi ve az önce konuşan kişiden
  * çok daha kısık mı. Kapı açılınca son 400 ms de gönderilir, kelimenin başı kesilmez.
  * [deaf]: açılış tınısı sürerken kapıyı kapalı tutan parça sayısı; o arada söylenen de bekletilip gönderilir.
+ * [limit]: kişiye göre ölçülmüş sınır (dBFS); 0 ise ölçülmemiştir ve sabit sınır kullanılır.
  */
-class Gate(private val strength: Int, private var deaf: Int = 0, private val emit: (ShortArray) -> Unit) {
-    private val floor = floatArrayOf(-200f, -46f, -34f, -27f)[strength]
+class Gate(private val strength: Int, private var deaf: Int = 0, limit: Int = 0, private val emit: (ShortArray) -> Unit) {
+    private val floor = if (limit < 0 && strength > 0) limit + floatArrayOf(0f, -4f, 0f, 3f)[strength] else floatArrayOf(-200f, -46f, -34f, -27f)[strength]
     private val range = floatArrayOf(300f, 22f, 15f, 10f)[strength]
     private val waiting = ArrayDeque<ShortArray>()
     private var peak = -100f
@@ -32,9 +33,7 @@ class Gate(private val strength: Int, private var deaf: Int = 0, private val emi
 
     /** 20 ms'lik parça; dönen değer ses düzeyi (dBFS). */
     fun push(frame: ShortArray): Float {
-        var sum = 0.0
-        for (s in frame) sum += s.toDouble() * s
-        val db = (20 * log10(sqrt(sum / frame.size) / 32768 + 1e-6)).toFloat()
+        val db = loudness(frame)
         if (strength == 0) { emit(frame); return db }
         if (db > max(floor, peak - range)) hits++ else hits = 0
         if (deaf > 0) { deaf--; hits = 0 }
@@ -49,8 +48,40 @@ class Gate(private val strength: Int, private var deaf: Int = 0, private val emi
         return db
     }
 
-    private companion object { const val HANG = 28; const val KEEP = 20 }
+    private companion object { const val HANG = 18; const val KEEP = 20 }
 }
+
+fun loudness(frame: ShortArray): Float {
+    var sum = 0.0
+    for (s in frame) sum += s.toDouble() * s
+    return (20 * log10(sqrt(sum / frame.size) / 32768 + 1e-6)).toFloat()
+}
+
+/**
+ * Arka plan ile konuşanın arasına sınır koyar (dBFS). Ses arka plandan ayrılmıyorsa 0.
+ * İkisinin de yüksek anlarına bakılır: arka planın en yükseğinin üstünde, konuşmanın gövdesinin altında kalmalı.
+ */
+fun voiceLimit(background: List<Float>, speech: List<Float>): Int {
+    if (background.size < 50 || speech.size < 50) return 0
+    val low = background.sorted()[background.size * 98 / 100]
+    val voice = speech.sorted()[speech.size * 9 / 10]
+    if (voice < -50f || voice - low < 4f) return 0
+    return (low + min((voice - low) * .4f, 6f)).coerceAtLeast(voice - 14f).toInt()
+}
+
+/** Kısa süre dinleyip 20 ms'lik parçaların ses düzeyini verir; ses hiçbir yere yazılmaz. Arka planda çağrılmalı. */
+@SuppressLint("MissingPermission")
+fun listenLevels(ms: Int): List<Float> = runCatching {
+    val frame = ShortArray(Mic.FRAME)
+    val record = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, Mic.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Mic.FRAME * 20)
+    val levels = ArrayList<Float>()
+    try {
+        record.startRecording()
+        repeat(ms / 20) { if (record.read(frame, 0, frame.size) == frame.size) levels += loudness(frame) }
+        record.stop()
+    } finally { record.release() }
+    levels.drop(5)
+}.onFailure { Log.w(TAG, "Ses ölçülemedi", it) }.getOrDefault(emptyList())
 
 /** Mikrofonu klavye dinler, ayıklanmış sesi tanıyıcıya boru hattıyla verir. */
 class Mic(strength: Int, chime: Boolean, private val level: (Float) -> Unit, private val silent: () -> Unit) {
@@ -62,7 +93,7 @@ class Mic(strength: Int, chime: Boolean, private val level: (Float) -> Unit, pri
         private set
     private val out = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
     private val bytes = ByteArray(FRAME * 2)
-    private val gate = Gate(strength, if (chime) 17 else 0) { f ->
+    private val gate = Gate(strength, if (chime) 17 else 0, Prefs.voiceLimit) { f ->
         for (i in f.indices) { bytes[2 * i] = f[i].toByte(); bytes[2 * i + 1] = (f[i].toInt() shr 8).toByte() }
         out.write(bytes)
     }

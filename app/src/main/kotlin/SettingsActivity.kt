@@ -159,7 +159,7 @@ private fun LazyListScope.home(context: Context, enabled: Boolean, chosen: Boole
 private class GroupScope { val rows = ArrayList<@Composable () -> Unit>() }
 
 @Composable
-private fun Group(build: @Composable GroupScope.() -> Unit) {
+private inline fun Group(build: @Composable GroupScope.() -> Unit) {
     val scope = GroupScope()
     scope.build()
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 26.dp).clip(RoundedCornerShape(18.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -287,6 +287,9 @@ private fun Content(page: Page, go: (Page) -> Unit, back: () -> Unit) {
             toggle("Silme tuşundan kaydırarak sil", "Sola çektikçe kelime kelime seçer", Prefs::deleteSwipe)
         }
         Page.VOICE -> {
+            val scope = rememberCoroutineScope()
+            var level by remember { mutableIntStateOf(Prefs.voiceLimit) }
+            var measuring by remember { mutableIntStateOf(0) }
             Group {
                 toggle("Sesle yazma", null, Prefs::voice)
                 toggle("Telefonda çöz", "En hızlısı budur; sesin internete gitmez", Prefs::voiceOffline)
@@ -299,6 +302,24 @@ private fun Content(page: Page, go: (Page) -> Unit, back: () -> Unit) {
             var allowed by remember { mutableStateOf(context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
             val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
             if (!allowed) Group { line("Mikrofon izni ver", icon = Glyphs.MIC) { ask.launch(android.Manifest.permission.RECORD_AUDIO) } }
+            else Group {
+                line(
+                    listOf("Sesime göre ayarla", "Şimdi sus, arka planı dinliyorum", "Şimdi konuş")[measuring],
+                    if (measuring > 0) null else if (level < 0) "Ayarlandı: $level dB altı yazılmaz" else "Önce 3 saniye sus, sonra 4 saniye konuş",
+                    Glyphs.MIC,
+                    end = { if (level < 0 && measuring == 0) Small(Glyphs.CLOSE, "Ses ayarını sil") { level = 0; Prefs.voiceLimit = 0 } },
+                ) {
+                    if (measuring == 0) scope.launch {
+                        measuring = 1
+                        val background = withContext(Dispatchers.IO) { listenLevels(3000) }
+                        measuring = 2
+                        val speech = withContext(Dispatchers.IO) { listenLevels(4000) }
+                        measuring = 0
+                        val v = voiceLimit(background, speech)
+                        if (v < 0) { level = v; Prefs.voiceLimit = v } else context.toast("Sesin arka plandan ayrılmadı; telefonu yaklaştırıp tekrar dene")
+                    }
+                }
+            }
         }
         Page.EMOJI -> {
             Group {

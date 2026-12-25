@@ -160,6 +160,17 @@ class EngineTest {
         repeat(10) { high.push(tone(-15.0)) }
         repeat(60) { high.push(tone(-36.0)) }
         assertEquals("az önce konuşandan çok daha kısık", false, high.open)
+        // Arka planda -30 dB'lik video, konuşan -20 dB: sınır ikisinin arasına düşmeli.
+        val video = List(150) { if (it % 3 == 0) -30f else -42f }
+        val talk = List(200) { if (it % 2 == 0) -20f else -45f }
+        val limit = voiceLimit(video, talk)
+        assertTrue("sınır $limit", limit in -28..-23)
+        assertEquals("ayrılmayan ses", 0, voiceLimit(video, video))
+        val mine = Gate(2, limit = limit) { }
+        repeat(50) { mine.push(tone(-29.0)) }
+        assertEquals(false, mine.open)
+        repeat(3) { mine.push(tone(-22.0)) }
+        assertTrue(mine.open)
         val sound = ArrayList<ShortArray>()
         val deaf = Gate(2, 17) { sound += it.copyOf() }
         repeat(17) { deaf.push(tone(-21.0)) }
