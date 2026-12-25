@@ -232,6 +232,8 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        // Aynı alan yeniden başlarsa sistem öneriyi tekrar yollamaz; yalnız uygulama değişince silinir.
+        if (attribute.packageName != info.packageName) autofill = emptyList()
         info = attribute
         if (!restarting) typing.reset()
     }
@@ -253,7 +255,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
             closePanel()
             if (translate != null) closeTranslate()
             kind = if (field == Field.NUMBER) Board.NUMPAD else Board.LETTERS
-            strip.inline(emptyList())
         }
         window.window?.apply { navigationBarColor = Color.TRANSPARENT; isNavigationBarContrastEnforced = false; insetsController?.setSystemBarsAppearance(if (palette.light) android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS else 0, android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS) }
         shiftByHand = false
@@ -357,7 +358,8 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
             action == EditorInfo.IME_ACTION_SEARCH -> Glyphs.SEARCH
             action == EditorInfo.IME_ACTION_SEND -> Glyphs.SEND
             action == EditorInfo.IME_ACTION_DONE -> Glyphs.CHECK
-            action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_NEXT -> Glyphs.ARROW_FORWARD
+            action == EditorInfo.IME_ACTION_NEXT -> Glyphs.KEYBOARD_TAB
+            action == EditorInfo.IME_ACTION_GO -> Glyphs.ARROW_FORWARD
             else -> Glyphs.KEYBOARD_RETURN
         }
         board.show(app.layouts.build(kind, lang, f, Prefs.languageList.size > 1 && translate == null))
@@ -630,6 +632,10 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
 
     // ------------------------------------------------------------ Bitwarden ve diğer otomatik doldurma hizmetleri
 
+    var autofill: List<View> = emptyList()
+        private set
+    private var autofillTurn = 0
+
     @SuppressLint("RestrictedApi")
     override fun onCreateInlineSuggestionsRequest(extras: Bundle): InlineSuggestionsRequest? {
         if (!UiVersions.getVersions(extras).contains(UiVersions.INLINE_UI_VERSION_1)) return null
@@ -638,9 +644,9 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         val style = InlineSuggestionUi.newStyleBuilder()
             .setSingleIconChipStyle(ViewStyle.Builder().setBackground(SystemIcon.createWithResource(this, R.drawable.chip).setTint(p.key)).setPadding(px(8f), 0, px(8f), 0).build())
             .setChipStyle(ViewStyle.Builder().setBackground(SystemIcon.createWithResource(this, R.drawable.chip).setTint(p.key)).setPadding(px(12f), 0, px(12f), 0).build())
-            .setStartIconStyle(ImageViewStyle.Builder().setLayoutMargin(0, 0, px(4f), 0).build())
-            .setTitleStyle(TextViewStyle.Builder().setTextColor(p.text).setTextSize(14f).build())
-            .setSubtitleStyle(TextViewStyle.Builder().setTextColor(p.soft).setTextSize(12f).setLayoutMargin(px(6f), 0, 0, 0).build())
+            .setStartIconStyle(ImageViewStyle.Builder().setLayoutMargin(0, 0, px(8f), 0).build())
+            .setTitleStyle(TextViewStyle.Builder().setTextColor(p.text).setTextSize(15f).build())
+            .setSubtitleStyle(TextViewStyle.Builder().setTextColor(p.soft).setTextSize(14f).setLayoutMargin(px(6f), 0, 0, 0).build())
             .setEndIconStyle(ImageViewStyle.Builder().setTintList(tint).build())
             .build()
         val styles = UiVersions.newStylesBuilder().addStyle(style).build()
@@ -651,13 +657,14 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
     override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
         val list = response.inlineSuggestions
         if (!::strip.isInitialized) return false
-        if (list.isEmpty()) { strip.inline(emptyList()); return true }
+        val turn = ++autofillTurn
+        if (list.isEmpty()) { autofill = emptyList(); strip.show(null); return true }
         val views = arrayOfNulls<View>(list.size)
         var left = list.size
         list.forEachIndexed { i, s ->
             s.inflate(this, Size(WRAP, px(34f)), mainExecutor) { v ->
                 views[i] = v
-                if (--left == 0) strip.inline(views.filterNotNull())
+                if (--left == 0 && turn == autofillTurn) { autofill = views.filterNotNull(); strip.show(null) }
             }
         }
         return true

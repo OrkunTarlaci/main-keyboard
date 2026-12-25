@@ -4,7 +4,7 @@ Android 12 ve üzeri için klavye. POCO X7 Pro (HyperOS 4, Android 17) için yaz
 
 - 59 dilde düzen ve kelime önerisi. Çince pinyin, Japonca romaji, Korece hangul, Vietnamca telex ile yazılır.
 - Otomatik düzeltme, sonraki kelime önerisi, kaydırarak yazma. Öğrenilen kelimeler telefondan çıkmaz.
-- Sesle yazma telefonun konuşma tanıma hizmetiyle, mümkünse çevrimdışı.
+- Sesle yazma telefonun konuşma tanıma hizmetiyle, mümkünse çevrimdışı. Arka plandaki kısık sesleri yok sayar; açılış sesi kısılıp kapatılabilir.
 - Çeviri çubuğu: iki dilden hangisine dokunursan klavye o dile geçer. Yazarken çeviri telefonda yapılır (ML Kit). Google simgesi metni Google Çeviri uygulamasında açar.
 - Unicode 18'e kadar bütün emojiler, emoji birleştirme.
 - Bitwarden gibi şifre yöneticilerinin önerileri klavyenin üst şeridinde çıkar.

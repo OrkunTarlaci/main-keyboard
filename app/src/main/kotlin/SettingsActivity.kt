@@ -198,12 +198,12 @@ private fun GroupScope.toggle(title: String, note: String? = null, flag: KMutabl
     }
 }
 
-private fun GroupScope.slider(title: String, range: IntRange, step: Int, value: KMutableProperty0<Int>, show: (Int) -> String) {
+private fun GroupScope.slider(title: String, range: IntRange, step: Int, value: KMutableProperty0<Int>, changed: (Int) -> Unit = {}, show: (Int) -> String) {
     rows += {
         var v by remember { mutableIntStateOf(value.get()) }
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)) {
             Row { Text(title, Modifier.weight(1f)); Text(show(v), color = Soft, size = 14.5f) }
-            fun set(f: Float) { v = (range.first + (f.coerceIn(0f, 1f) * (range.last - range.first) / step).roundToInt() * step).coerceIn(range); value.set(v) }
+            fun set(f: Float) { val old = v; v = (range.first + (f.coerceIn(0f, 1f) * (range.last - range.first) / step).roundToInt() * step).coerceIn(range); if (v != old) { value.set(v); changed(v) } }
             Canvas(
                 Modifier.fillMaxWidth().height(36.dp)
                     .pointerInput(Unit) { detectTapGestures { set(it.x / size.width) } }
@@ -291,6 +291,10 @@ private fun Content(page: Page, go: (Page) -> Unit, back: () -> Unit) {
                 toggle("Sesle yazma", null, Prefs::voice)
                 toggle("Telefonda çöz", "En hızlısı budur; sesin internete gitmez", Prefs::voiceOffline)
                 toggle("Noktalama ekle", null, Prefs::voicePunctuation)
+            }
+            Group {
+                slider("Arka plandaki kısık sesleri yok say", 0..3, 1, Prefs::voiceGate) { listOf("Kapalı", "Az", "Orta", "Çok")[it] }
+                slider("Açılış sesi", 0..100, 5, Prefs::voiceSound, Chime::play) { if (it == 0) "Kapalı" else "%$it" }
             }
             var allowed by remember { mutableStateOf(context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
             val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }

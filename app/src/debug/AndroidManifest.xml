@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="io.github.orkuntarlaci.klavye.LoginActivity" android:exported="true" />
+        <service android:name="io.github.orkuntarlaci.klavye.FakeVault" android:exported="true" android:label="Deneme kasası" android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter><action android:name="android.service.autofill.AutofillService" /></intent-filter>
+            <meta-data android:name="android.autofill" android:resource="@xml/kasa" />
+        </service>
+    </application>
+</manifest>

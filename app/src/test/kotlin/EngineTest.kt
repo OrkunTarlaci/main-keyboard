@@ -142,6 +142,34 @@ class EngineTest {
         }
     }
 
+    /** Kısık ses susturulur, yüksek ses başı kesilmeden geçer. */
+    @Test fun kisikSes() {
+        fun tone(db: Double) = ShortArray(320) { i -> (Math.pow(10.0, db / 20) * 32767 * 1.414 * Math.sin(i * .3)).toInt().toShort() }
+        fun peak(l: List<ShortArray>) = l.maxOfOrNull { f -> f.maxOf { kotlin.math.abs(it.toInt()) } } ?: 0
+        val sent = ArrayList<ShortArray>()
+        val g = Gate(2) { sent += it.copyOf() }
+        repeat(50) { g.push(tone(-52.0)) }
+        assertTrue(peak(sent) < 5)
+        val before = sent.size
+        repeat(2) { g.push(tone(-25.0)) }
+        assertEquals("bekleyen 400 ms birlikte gitmeli", before + 22, sent.size)
+        assertTrue(peak(sent) > 1000)
+        repeat(40) { g.push(tone(-52.0)) }
+        assertEquals(false, g.open)
+        val high = Gate(3) { }
+        repeat(10) { high.push(tone(-15.0)) }
+        repeat(60) { high.push(tone(-36.0)) }
+        assertEquals("az önce konuşandan çok daha kısık", false, high.open)
+        val sound = ArrayList<ShortArray>()
+        val deaf = Gate(2, 17) { sound += it.copyOf() }
+        repeat(17) { deaf.push(tone(-21.0)) }
+        assertEquals("açılış tınısı kapıyı açmamalı", false, deaf.open)
+        val all = ArrayList<ShortArray>()
+        val off = Gate(0) { all += it }
+        repeat(5) { off.push(tone(-60.0)) }
+        assertEquals(5, all.size)
+    }
+
     @Test fun imlec() {
         assertEquals(3, moveCursor("merhaba", 7, -4))
         assertEquals(0, moveCursor("merhaba", 2, -9))

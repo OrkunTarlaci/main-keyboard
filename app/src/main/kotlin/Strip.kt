@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
+import android.widget.inline.InlineContentView
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 
@@ -25,7 +26,6 @@ class Strip(context: Context, private val ime: Ime, private val palette: Palette
     private val line = context.row()
     private val pins = context.row()
     private val message = context.label("", 14f, palette.soft).apply { gravity = Gravity.CENTER }
-    private var inline: List<View> = emptyList()
     private var level = 0f
     private var listening = false
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.accent.alpha(.3f) }
@@ -43,6 +43,8 @@ class Strip(context: Context, private val ime: Ime, private val palette: Palette
         mic.setOnClickListener { ime.toggleVoice() }
         mic.visibility = if (Prefs.voice) VISIBLE else GONE
         voice(false, null)
+        scroll.isFillViewport = true
+        scroll.setOnScrollChangeListener { _, _, _, _, _ -> clip() }
         pinned()
         show(null)
     }
@@ -59,8 +61,9 @@ class Strip(context: Context, private val ime: Ime, private val palette: Palette
     fun show(h: Hints?) {
         if (listening) return
         when {
+            // Boş alanda parola önerisi, yazarken kelime önerisi öndedir.
+            ime.autofill.isNotEmpty() && !ime.typing.composing -> fill(ime.autofill, true)
             h != null && h.words.isNotEmpty() -> { words.show(h); only(words) }
-            inline.isNotEmpty() -> fill(inline)
             else -> {
                 val chip = ime.app.clips.chip().takeIf { ime.field != Field.PASSWORD }
                 if (chip != null) fill(listOf(chip(chip))) else only(pins)
@@ -76,15 +79,30 @@ class Strip(context: Context, private val ime: Ime, private val palette: Palette
         setOnClickListener { ime.paste(text); ime.app.clips.used(); show(null) }
     }
 
-    private fun fill(views: List<View>) {
-        line.removeAllViews()
-        views.forEach { line.addView(it, lp(WRAP, px(34f)).apply { marginEnd = px(6f) }) }
-        scroll.scrollTo(0, 0)
+    private fun fill(views: List<View>, center: Boolean = false) {
+        line.gravity = if (center) Gravity.CENTER else Gravity.CENTER_VERTICAL or Gravity.START
+        if (line.childCount != views.size || views.withIndex().any { (i, v) -> line.getChildAt(i) !== v }) {
+            line.removeAllViews()
+            views.forEachIndexed { i, v ->
+                (v.parent as? android.view.ViewGroup)?.removeView(v)
+                // Doldurma önerisi kendini ölçemez; genişliğini sistemin verdiği ölçü belirler.
+                val wide = (v as? InlineContentView)?.layoutParams?.width ?: WRAP
+                line.addView(v, lp(wide, px(34f)).apply { if (!center || i < views.lastIndex) marginEnd = px(6f) })
+            }
+            scroll.scrollTo(0, 0)
+        }
         only(scroll)
+        if (center) scroll.post(::clip)
     }
 
-    /** Bitwarden gibi parola yöneticilerinin doldurma önerileri. */
-    fun inline(views: List<View>) { inline = views; show(null) }
+    /** Doldurma önerileri pencerenin üstüne çizilir; kaydırınca yandaki düğmelere taşmasın. */
+    private fun clip() {
+        for (i in 0 until line.childCount) (line.getChildAt(i) as? InlineContentView)?.let { v ->
+            val from = (scroll.scrollX - v.left).coerceIn(0, v.width)
+            val to = (scroll.scrollX + scroll.width - v.left).coerceIn(0, v.width)
+            v.clipBounds = android.graphics.Rect(from, 0, to, v.height)
+        }
+    }
 
     fun options(list: List<Option>) {
         if (listening) return

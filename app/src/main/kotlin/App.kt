@@ -106,6 +106,10 @@ object Prefs {
 
     var voice by Flag("sesle_yazma", true)
     var voiceOffline by Flag("ses_cevrimdisi", true)
+    /** Kısık sesleri yok sayma: 0 kapalı, 1 düşük, 2 orta, 3 yüksek. */
+    var voiceGate by Num("ses_kapisi", 2)
+    /** Açılış tınısının düzeyi, yüzde. */
+    var voiceSound by Num("ses_tini", 15)
     var voicePunctuation by Flag("ses_noktalama", false)
 
     var kitchen by Flag("emoji_birlestirme", true)

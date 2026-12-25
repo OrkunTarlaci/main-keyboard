@@ -8,6 +8,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.media.AudioFormat
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.speech.ModelDownloadListener
 import android.speech.RecognitionListener
@@ -36,7 +39,10 @@ class Voice(private val context: Context, private val out: Out) {
     private var asked = 0L
     private var retries = 0
     private var heard = false
-    private var loud = 0L
+    private var mic: Mic? = null
+    /** Tanıyıcı sesi bizden almayı reddederse mikrofonu kendisi açar. */
+    private var ours = Build.VERSION.SDK_INT >= 33
+    private val main = Handler(Looper.getMainLooper())
 
     val allowed get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -47,6 +53,16 @@ class Voice(private val context: Context, private val out: Out) {
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, Prefs.voiceOffline)
+        val m = mic
+        if (m != null && Build.VERSION.SDK_INT >= 33) {
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, m.source)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, Mic.RATE)
+            putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+            if (Prefs.voicePunctuation) putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_LATENCY)
+            return@apply
+        }
         // Kısa duraksamada oturum kapanmasın: konuşma parça parça ama kesintisiz yazılır.
         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 6000)
         putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
@@ -106,6 +122,7 @@ class Voice(private val context: Context, private val out: Out) {
         this.tag = tag
         on = true
         retries = 0
+        Chime.play(Prefs.voiceSound)
         listen(r)
         out.onVoiceState(true, null)
     }
@@ -113,19 +130,28 @@ class Voice(private val context: Context, private val out: Out) {
     private fun listen(r: SpeechRecognizer) {
         asked = SystemClock.elapsedRealtime()
         heard = false
-        loud = 0L
+        mic?.stop()
+        mic = null
+        if (ours) {
+            val m = Mic(Prefs.voiceGate, Prefs.voiceSound > 0, { l -> main.post { if (on) out.onVoiceLevel(l) } }, { main.post { stop() } })
+            if (m.start()) mic = m else ours = false
+        }
         runCatching { r.startListening(intent(tag)) }.onFailure { Log.w(TAG, "Dinleme başlamadı", it); stop("Dinleme başlatılamadı") }
     }
 
     fun stop(message: String? = null) {
         if (!on) return
         on = false
+        mic?.stop()
+        mic = null
         recognizer?.cancel()
         out.onVoiceState(false, message)
     }
 
     fun close() {
         on = false
+        mic?.stop()
+        mic = null
         recognizer?.destroy()
         recognizer = null
         tag = ""
@@ -136,7 +162,7 @@ class Voice(private val context: Context, private val out: Out) {
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) { Log.i(TAG, "Ses: dinliyor, ${SystemClock.elapsedRealtime() - asked} ms") }
         override fun onBeginningOfSpeech() { Log.i(TAG, "Ses: konuşma başladı, ${SystemClock.elapsedRealtime() - asked} ms") }
-        override fun onRmsChanged(rms: Float) { val now = SystemClock.elapsedRealtime(); if (loud == 0L && rms > 5f && now - asked > 700) loud = now; if (on) out.onVoiceLevel(((rms + 2) / 12).coerceIn(0f, 1f)) }
+        override fun onRmsChanged(rms: Float) { if (on && mic == null) out.onVoiceLevel(((rms + 2) / 12).coerceIn(0f, 1f)) }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(type: Int, params: Bundle?) {}
@@ -144,11 +170,11 @@ class Voice(private val context: Context, private val out: Out) {
             if (!on) return
             val t = results.text()
             if (t.isEmpty()) return
-            if (!heard) { heard = true; Log.i(TAG, "Ses: ilk yazı, ${SystemClock.elapsedRealtime() - asked} ms, ses yükseldikten ${if (loud == 0L) -1 else SystemClock.elapsedRealtime() - loud} ms sonra") }
+            if (!heard) { heard = true; Log.i(TAG, "Ses: ilk yazı, ${SystemClock.elapsedRealtime() - asked} ms, konuşmadan ${mic?.let { SystemClock.elapsedRealtime() - it.spokeAt } ?: -1} ms sonra") }
             retries = 0
             out.onVoiceText(t, false)
         }
-        override fun onSegmentResults(results: Bundle) { if (on) { out.onVoiceText(results.text(), true); heard = false; loud = 0L } }
+        override fun onSegmentResults(results: Bundle) { if (on) { out.onVoiceText(results.text(), true); heard = false } }
         override fun onEndOfSegmentedSession() { if (on) recognizer?.let(::listen) }
         override fun onResults(results: Bundle?) {
             if (!on) return
@@ -158,6 +184,12 @@ class Voice(private val context: Context, private val out: Out) {
         override fun onError(error: Int) {
             if (!on) return
             Log.i(TAG, "Ses hatası $error")
+            if (mic != null && (error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_CLIENT)) {
+                ours = false
+                recognizer?.destroy(); recognizer = null
+                create()?.let(::listen)
+                return
+            }
             when (error) {
                 // Sessizlik: iki kez daha dinler, sonra mikrofonu kapatır.
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (retries++ < 2) recognizer?.let(::listen) else stop()
