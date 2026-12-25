@@ -138,10 +138,12 @@ class EmojiPanel(context: Context, private val ime: Ime, private val palette: Pa
             val v = holder.itemView as EmojiCell
             val e = i.emo
             val shown = if (i.group == 0 || e == null) i.text else data.favourite(e)
-            v.set(shown, e != null && e.variants.isNotEmpty(), e?.name)
+            val colours = data.colours(shown)
+            v.set(shown, e != null && e.variants.isNotEmpty() || colours.isNotEmpty(), e?.name)
             v.setOnClickListener { pick(v.text) }
             v.setOnLongClickListener {
-                if (e == null || e.variants.isEmpty()) { if (Prefs.kitchen) mix.show(v.text, null); true } else { variants(e); true }
+                if (colours.isNotEmpty()) { choices(colours, 5, ::pick); true }
+                else if (e == null || e.variants.isEmpty()) { if (Prefs.kitchen) mix.show(v.text, null); true } else { variants(e); true }
             }
         }
     }
@@ -251,15 +253,19 @@ class EmojiPanel(context: Context, private val ime: Ime, private val palette: Pa
 
     /** Ten rengi ve benzeri çeşitler. */
     private fun variants(e: Emo) {
+        val all = listOf(e.text) + e.variants
+        val rows = if (all.size > 6) listOf(all.take(1)) + all.drop(1).chunked(5) else listOf(all)
+        choices(rows) { t -> data.prefer(e, t); pick(t); adapter.notifyItemRangeChanged(0, items.size) }
+    }
+
+    private fun choices(list: List<String>, columns: Int, act: (String) -> Unit) = choices(list.chunked(columns), act)
+    private fun choices(rows: List<List<String>>, act: (String) -> Unit) {
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         close()
-        val all = listOf(e.text) + e.variants
-        val columns = if (all.size > 6) 5 else all.size
         val body = context.column {
             background = round(blend(palette.panel, palette.text, .13f), dp(18f))
             setPadding(px(8f), px(8f), px(8f), px(8f))
-            val rows = if (all.size > 6) listOf(all.take(1)) + all.drop(1).chunked(columns) else listOf(all)
-            rows.forEach { r -> addView(context.row { r.forEach { t -> addView(EmojiCell(context, palette, 32f).apply { set(t, false, null); setOnClickListener { data.prefer(e, t); pick(t); close(); (this@EmojiPanel.adapter).notifyItemRangeChanged(0, items.size) } }, lp(px(50f), px(48f))) } }) }
+            rows.forEach { r -> addView(context.row { r.forEach { t -> addView(EmojiCell(context, palette, 32f).apply { set(t, false, null); setOnClickListener { act(t); this@EmojiPanel.close() } }, lp(px(50f), px(48f))) } }) }
         }
         card = FrameLayout(context).apply {
             setBackgroundColor(palette.panel.alpha(.6f))

@@ -64,44 +64,51 @@ class ToolsPanel(context: Context, private val ime: Ime, private val palette: Pa
         fill()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { if (w != ow) post { fill() } }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { if (w != ow || h != oh) post { fill() } }
+
+    /** Klavye alçaltılınca satırlar da sıkışır; alttaki kalem kesilmez. */
+    private val fit get() = if (height == 0) 1f else (height / dp(212f)).coerceIn(.5f, 1f)
+    private fun place(v: View, top: Float, tall: Float) { v.layoutParams = (v.layoutParams as LayoutParams).apply { topMargin = px(top * fit); height = px(tall * fit) } }
 
     private fun go(p: Int) { page = p; pager.smoothScrollTo(p * width, 0); dots.invalidate() }
 
     private fun at(i: Int, w: Int): Pair<Int, Int> {
         val pill = (w - px(48f) - px(8.6f)) / 2
-        return i / 6 * w + px(24f) + (i % 2) * (pill + px(8.6f)) to px(16.6f) + (i % 6) / 2 * px(52f)
+        return i / 6 * w + px(24f) + (i % 2) * (pill + px(8.6f)) to px(16.6f * fit) + (i % 6) / 2 * px(52f * fit)
     }
 
     private fun fill() {
         val w = width
         if (w == 0) return
+        place(dots, 182f, 12f); place(help, 174f, 30f); place(pencil, 172f, 32.5f)
         holder.removeAllViews()
         pills.clear()
         holder.minimumWidth = w * pages
         holder.addView(View(context), fp(w * pages, 1))
         val pinned = Prefs.pinned.split(' ')
         val pill = (w - px(48f) - px(8.6f)) / 2
+        // Tek el ve yüzen klavyede haplar dardır; boşluklar azalır ki ad sığsın.
+        val slim = if (pill < px(150f)) .5f else 1f
         order.forEachIndexed { i, t ->
             val (x, y) = at(i, w)
             val v = context.row {
                 touchable(palette, round(palette.key, dp(23f)), dp(23f))
-                addView(IconView(context, t.icon, "", palette, 25f), lp(px(25f), FILL).apply { leftMargin = px(17.5f) })
+                addView(IconView(context, t.icon, "", palette, 25f), lp(px(25f), FILL).apply { leftMargin = px(17.5f * slim) })
                 addView(context.label(t.title, 15f, palette.text).apply {
                     ellipsize = TextUtils.TruncateAt.MARQUEE
                     marqueeRepeatLimit = -1
                     isSelected = true
                     isHorizontalFadingEdgeEnabled = true
                     setFadingEdgeLength(px(8f))
-                }, lp(0, FILL, 1f).apply { leftMargin = px(13.5f); rightMargin = px(if (t.opens || editing) 4f else 17f) })
+                }, lp(0, FILL, 1f).apply { leftMargin = px(13.5f * slim); rightMargin = px((if (t.opens || editing) 4f else 17f) * slim) })
                 if (editing) addView(IconView(context, if (t.name in pinned) Glyphs.KEEP_FILL else Glyphs.KEEP, "", palette, 18f, if (t.name in pinned) palette.accent else palette.soft), lp(px(30f), FILL).apply { rightMargin = px(10f) })
-                else if (t.opens) addView(IconView(context, Glyphs.CHEVRON_RIGHT, "", palette, 23f), lp(px(28f), FILL).apply { rightMargin = px(14f) })
+                else if (t.opens) addView(IconView(context, Glyphs.CHEVRON_RIGHT, "", palette, 23f), lp(px(28f), FILL).apply { rightMargin = px(14f * slim * slim) })
                 contentDescription = t.title
                 if (!t.enabled) { alpha = .42f; isEnabled = false }
                 if (editing) setOnTouchListener(Drag(t)) else setOnClickListener { if (t.enabled) ime.tool(t) }
             }
             pills += v
-            holder.addView(v, fp(pill, px(44.3f)).apply { leftMargin = x; topMargin = y })
+            holder.addView(v, fp(pill, px(44.3f * fit)).apply { leftMargin = x; topMargin = y })
         }
         pencil.background = round(if (editing) palette.accent else 0, dp(17f), px(1f), if (editing) palette.accent else palette.soft)
         pencil.change(if (editing) Glyphs.CHECK else Glyphs.EDIT, 22f, if (editing) palette.onAccent else palette.soft)
@@ -200,12 +207,14 @@ class ClipPanel(context: Context, private val ime: Ime, private val palette: Pal
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class EditPanel(context: Context, private val ime: Ime, private val palette: Palette) : LinearLayout(context) {
     private var selecting = false
+    /** Alçak klavyede tuş araları daralır ki yazılar kırpılmasın. */
+    private val gap = if (ime.bodyHeight() < px(200f)) px(1.5f) else px(3f)
     private val select = context.label("Seç", 15f, palette.text).apply { gravity = Gravity.CENTER }
 
     private fun send(code: Int) = ime.sendKey(code, if (selecting) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
 
     private fun LinearLayout.key(icon: String?, text: String, weight: Float = 1f, repeats: Boolean = false, act: () -> Unit) = addView(
-        (if (icon != null) IconView(context, icon, text, palette, 25f) else context.label(text, 14.5f, palette.text).apply { gravity = Gravity.CENTER }).apply {
+        (if (icon != null) IconView(context, icon, text, palette, 25f) else context.label(text, 14.5f, palette.text).apply { gravity = Gravity.CENTER; setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP) }).apply {
             touchable(palette, round(palette.key, dp(10f)), dp(10f))
             if (!repeats) setOnClickListener { act() } else {
                 val again = object : Runnable { override fun run() { act(); postDelayed(this, 60) } }
@@ -217,7 +226,7 @@ class EditPanel(context: Context, private val ime: Ime, private val palette: Pal
                     true
                 }
             }
-        }, lp(0, FILL, weight).apply { setMargins(px(3f), px(3f), px(3f), px(3f)) },
+        }, lp(0, FILL, weight).apply { setMargins(px(3f), gap, px(3f), gap) },
     )
 
     init {
@@ -230,7 +239,7 @@ class EditPanel(context: Context, private val ime: Ime, private val palette: Pal
                     key(Glyphs.KEYBOARD_ARROW_LEFT, "Sola", 1f, true) { send(KeyEvent.KEYCODE_DPAD_LEFT) }
                     addView(context.column {
                         addView(context.row { key(Glyphs.KEYBOARD_ARROW_UP, "Yukarı", 1f, true) { send(KeyEvent.KEYCODE_DPAD_UP) } }, lp(FILL, 0, 1f))
-                        addView(context.row { addView(select, lp(FILL, FILL).apply { setMargins(px(3f), px(3f), px(3f), px(3f)) }) }, lp(FILL, 0, 1f))
+                        addView(context.row { addView(select, lp(FILL, FILL).apply { setMargins(px(3f), gap, px(3f), gap) }) }, lp(FILL, 0, 1f))
                         addView(context.row { key(Glyphs.KEYBOARD_ARROW_DOWN, "Aşağı", 1f, true) { send(KeyEvent.KEYCODE_DPAD_DOWN) } }, lp(FILL, 0, 1f))
                     }, lp(0, FILL, 1.25f))
                     key(Glyphs.KEYBOARD_ARROW_RIGHT, "Sağa", 1f, true) { send(KeyEvent.KEYCODE_DPAD_RIGHT) }

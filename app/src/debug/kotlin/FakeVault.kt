@@ -63,3 +63,32 @@ class LoginActivity : Activity() {
             Parola<br><input name=password type=password autocomplete=current-password style="font-size:22px;width:90%"></form>""", "text/html", "utf-8", null)
     }
 }
+
+/** Çeviri uygulaması gibi davranır: düğme alanın dilini değiştirip klavyeye bildirir. */
+class HintActivity : Activity() {
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        val field = android.widget.EditText(this).apply { hint = "Metin çevirin"; setSingleLine(false) }
+        setContentView(android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(40, 200, 40, 0)
+            addView(field)
+            // Mesaj uygulaması gibi: klavyeden gelen resmi gösterir.
+            val picture = android.widget.ImageView(context)
+            field.setOnReceiveContentListener(arrayOf("image/*")) { _, got ->
+                got.clip.getItemAt(0).uri?.let { picture.setImageURI(it); null } ?: got
+            }
+            addView(picture, android.widget.LinearLayout.LayoutParams(400, 400))
+            addView(android.widget.LinearLayout(context).apply {
+                for (l in listOf("tr", "en", "zh-CN", "ru", "iw")) addView(android.widget.Button(context).apply {
+                    text = l
+                    setOnClickListener {
+                        field.imeHintLocales = android.os.LocaleList.forLanguageTags(l)
+                        getSystemService(android.view.inputmethod.InputMethodManager::class.java).restartInput(field)
+                    }
+                }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            })
+        })
+        field.requestFocus()
+    }
+}

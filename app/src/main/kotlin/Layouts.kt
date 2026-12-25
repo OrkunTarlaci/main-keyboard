@@ -78,6 +78,10 @@ class Layouts(context: Context) {
 
     /** Türkçe alfabeye göre sıralı dil listesi. */
     val sorted: List<Lang> = all.values.sortedWith(compareBy(java.text.Collator.getInstance(Locale.forLanguageTag("tr"))) { it.data.turkish })
+    /** Android'in dil bilgisinden klavye dili; eski ve bölgesel kodlar eşlenir. */
+    fun code(l: Locale): String? = when (val c = l.toLanguageTag().substringBefore('-').lowercase()) {
+        "iw" -> "he"; "in" -> "id"; "nb", "nn" -> "no"; "fil" -> "tl"; "yue", "cmn" -> "zh"; else -> c
+    }.takeIf { it in all }
     operator fun get(code: String): Lang = all[code] ?: all.getValue("tr")
 
     fun build(board: Board, lang: Lang, field: Field, languageKey: Boolean): List<Row> = when (board) {

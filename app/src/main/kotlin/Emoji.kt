@@ -53,7 +53,7 @@ class EmojiData(private val app: App) {
                 e.words.maxOf { w -> val p = w.map(KeyMap::plain).joinToString(""); if (w == q[i]) 4 else if (p == plain[i]) 3 else if (p.startsWith(plain[i])) 2 else if (plain[i].length > 3 && plain[i] in p) 1 else -99 }.coerceAtLeast(-99)
             }
             if (score <= 0) null else e to score
-        }.sortedByDescending { it.second }.take(120).map { favourite(it.first) }
+        }.sortedByDescending { it.second }.take(120).map { favourite(it.first) }.let { l -> forWord(q.joinToString(" "))?.let { best -> listOf(best) + (l - best) } ?: l }
     }
 
     private val words by lazy {
@@ -71,16 +71,29 @@ class EmojiData(private val app: App) {
 
     // Seçilen ten rengi emoji başına hatırlanır.
     private val tones: MutableMap<String, String> by lazy { Prefs.tone.split(' ').filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }.toMutableMap() }
-    fun favourite(e: Emo) = tones[e.text] ?: e.text
+    fun favourite(e: Emo) = tones[e.text] ?: inTone(e, Prefs.toneAll) ?: e.text
+
+    /** Aynı şeklin renkleri: kalpler, daireler, kareler… Emojinin kendisi de listededir. */
+    fun colours(e: String): List<String> = COLOURS.firstOrNull { e in it }.orEmpty()
     fun prefer(e: Emo, variant: String) {
-        if (variant == e.text) tones.remove(e.text) else tones[e.text] = variant
+        if (variant == e.text && Prefs.toneAll == 0) tones.remove(e.text) else tones[e.text] = variant
         Prefs.tone = tones.entries.joinToString(" ") { "${it.key}=${it.value}" }
     }
 
     val recent get() = Prefs.recentEmoji.split(' ').filter { it.isNotEmpty() }
     fun used(e: String) { Prefs.recentEmoji = (listOf(e) + recent.filter { it != e }).take(40).joinToString(" ") }
 
+    /** Bütün el ve insan emojilerine uygulanan ten rengi; 0 sarı, 1-5 açıktan koyuya. Tek tek seçilenler sıfırlanır. */
+    fun toneForAll(tone: Int) { Prefs.toneAll = tone; tones.clear(); Prefs.tone = "" }
+
     companion object {
+        /** [e] emojisinin bütün kişileri aynı tende olan çeşidi. */
+        fun inTone(e: Emo, tone: Int): String? {
+            if (tone !in 1..5) return null
+            val want = 0x1F3FA + tone
+            return e.variants.firstOrNull { v -> v.codePoints().toArray().filter { it in 0x1F3FB..0x1F3FF }.let { t -> t.isNotEmpty() && t.all { it == want } } }
+        }
+        val COLOURS = listOf("❤️ 🩷 🧡 💛 💚 💙 🩵 💜 🩶 🖤 🤎 🤍", "🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪", "🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜", "📕 📙 📗 📘", "🔶 🔷", "🔸 🔹", "🍎 🍏").map { it.split(' ') }
         private val PICKED = mapOf(
             "kalp" to "❤️", "seviyorum" to "❤️", "gülmek" to "😂", "haha" to "😂", "hahaha" to "🤣", "ateş" to "🔥", "teşekkürler" to "🙏", "tamam" to "👍", "süper" to "👏",
             "üzgün" to "😔", "ağladım" to "😭", "kahve" to "☕", "çay" to "🍵", "pizza" to "🍕", "doğum" to "🎂", "tebrikler" to "🎉", "merhaba" to "👋", "selam" to "👋",

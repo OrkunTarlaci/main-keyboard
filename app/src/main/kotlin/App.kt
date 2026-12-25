@@ -116,6 +116,7 @@ object Prefs {
 
     var kitchen by Flag("emoji_birlestirme", true)
     var tone by Text("ten", "")
+    var toneAll by Num("ten_hepsi", 0)
     var recentEmoji by Text("son_emojiler", "")
 
     var clipboard by Flag("pano", true)

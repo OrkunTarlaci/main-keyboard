@@ -181,6 +181,28 @@ class EngineTest {
         assertEquals(5, all.size)
     }
 
+    /** Küfürler sansürlenmez: olduğu gibi kalır, yarım yazılınca da önerilir. */
+    @Test fun sansurYok() {
+        val words = listOf("siktir", "sikeyim", "sikerim", "sik", "amk", "aq", "amına", "amınakoyim", "orospu", "piç", "göt", "götveren", "yarrak", "yarak", "taşak", "kaltak", "pezevenk", "ibne", "gavat", "kahpe", "bok", "boktan", "şerefsiz", "salak", "gerizekalı", "mal", "lan", "ulan", "sikik", "sikiş", "amcık", "puşt", "dalyarak", "siktirgit", "hassiktir", "ananı", "sıçtı", "sıçayım", "osur", "mk", "oç")
+        assertEquals(emptyList<String>(), words.mapNotNull { w -> hints(w).fix?.let { "$w->$it" } })
+        val missing = words.filter { w -> w.length > 3 && hints(w.dropLast(1)).words.none { it.equals(w, true) } }
+        println("önerilmeyen: " + missing.map { it to hints(it.dropLast(1)).let { h -> h.fix to h.words } })
+        assertTrue("$missing", missing.size <= 8)
+        for ((typed, want) in listOf("yarım" to "yarım", "sıkı" to "sıkı", "götür" to "götür", "sıcak" to "sıcak", "ama" to "ama", "malzeme" to "malzeme")) assertEquals(typed, null, hints(typed).fix.takeIf { it != want })
+        println("en: " + listOf("fuck", "fucking", "shit", "bitch", "asshole", "cunt").map { w -> w to hints(w, e = Engine("en", Dict(asset("dict/en.bin")), UserWords(null))).let { it.fix to it.words } })
+    }
+
+    @Test fun tenRengi() {
+        val all = File("src/main/assets/emoji.txt").readLines().filter { '\t' in it }.map { it.split('\t').let { p -> Emo(p[0], p[2], p[3].split(' ').filter(String::isNotEmpty), emptyList()) } }
+        val by = all.associateBy { it.text }
+        assertEquals("👋🏽", EmojiData.inTone(by.getValue("👋"), 3))
+        assertEquals("🤝🏿", EmojiData.inTone(by.getValue("🤝"), 5))
+        assertEquals(null, EmojiData.inTone(by.getValue("👋"), 0))
+        val without = all.filter { it.variants.isNotEmpty() && (1..5).any { t -> EmojiData.inTone(it, t) == null } }.map { it.text }
+        assertTrue("$without", without.isEmpty())
+        assertTrue(EmojiData.COLOURS.flatten().all { it in by })
+    }
+
     @Test fun imlec() {
         assertEquals(3, moveCursor("merhaba", 7, -4))
         assertEquals(0, moveCursor("merhaba", 2, -9))

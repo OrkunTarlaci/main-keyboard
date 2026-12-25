@@ -322,6 +322,24 @@ private fun Content(page: Page, go: (Page) -> Unit, back: () -> Unit) {
             }
         }
         Page.EMOJI -> {
+            var tone by remember { mutableIntStateOf(Prefs.toneAll) }
+            Group {
+                rows += {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp)) {
+                        Text("Ten rengi")
+                        Text("Bütün el ve insan emojilerine uygulanır", Modifier.padding(top = 1.dp, bottom = 8.dp), 14f, Soft)
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            listOf("👋", "👋🏻", "👋🏼", "👋🏽", "👋🏾", "👋🏿").forEachIndexed { i, e ->
+                                Box(
+                                    Modifier.size(46.dp).clip(CircleShape).background(if (i == tone) Accent else Color.Transparent)
+                                        .clickable(role = Role.RadioButton) { tone = i; app.emoji.toneForAll(i) },
+                                    Alignment.Center,
+                                ) { Text(e, size = 25f) }
+                            }
+                        }
+                    }
+                }
+            }
             Group {
                 toggle("Emoji birleştirme", "Emojiye dokununca birleşimleri gösterir; çizimler Google'dan iner", Prefs::kitchen)
                 line("Son kullanılanları temizle") { Prefs.recentEmoji = ""; context.toast("Temizlendi") }

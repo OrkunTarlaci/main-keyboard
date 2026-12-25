@@ -156,6 +156,7 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
             insets
         }
         pad()
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> watchBack(opened) }
         return root
     }
 
@@ -166,7 +167,7 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
     }
     private fun View.setBackgroundColorKeeping(c: Int) { if (Prefs.floating) (background as? android.graphics.drawable.GradientDrawable)?.setColor(c) else setBackgroundColor(c) }
 
-    private fun bodyHeight(): Int {
+    fun bodyHeight(): Int {
         val rows = if (::board.isInitialized && board.rows.isNotEmpty()) board.rows.size else 4
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && !Prefs.floating
         val row = 50.6f * Prefs.height / 100f * (if (land) .76f else 1f) * (if (Prefs.floating) .86f else 1f)
@@ -248,7 +249,10 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         suggesting = Prefs.suggestions && suggests(field, flags)
         typing.reset()
         if (Prefs.language !in Prefs.languageList) Prefs.language = Prefs.languageList.firstOrNull() ?: "tr"
-        if (translate == null) lang = app.layouts[Prefs.language]
+        // Çeviri gibi uygulamalar alanın dilini bildirir; elle başka dil seçilmişse bildirilen dil değişene dek o kalır.
+        val told = editor.hintLocales?.let { l -> (0 until l.size()).firstNotNullOfOrNull { app.layouts.code(l[it]) } }
+        if (told != asked || editor.packageName != askedBy) { asked = told; askedBy = editor.packageName; askedOff = false }
+        if (translate == null) lang = app.layouts[own]
         if (look != signature()) rebuild(null)
         if (!restarting || field != before) {
             closeSearch(false)
@@ -267,6 +271,9 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         app.worker.execute { app.brain.engine(code); if (code == "zh") app.brain.pinyin() else if (code == "ja") app.brain.japanese(); if (Prefs.emojiHints) app.emoji.forWord("") }
         if (field != Field.PASSWORD && field != Field.NUMBER) handler.post { voice.warm(lang.tag) }
     }
+
+    override fun onWindowShown() { super.onWindowShown(); watchBack(opened) }
+    override fun onWindowHidden() { watchBack(false); super.onWindowHidden() }
 
     override fun onFinishInputView(finishing: Boolean) {
         voice.stop()
@@ -287,15 +294,39 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
-        if (code == KeyEvent.KEYCODE_BACK && isInputViewShown) {
-            if (full?.close() == true) return true
-            if (search != null) { closeSearch(true); return true }
-            if (full != null || body.childCount > 1) { closePanel(); return true }
-            if (translate != null) { closeTranslate(); return true }
+    override fun onKeyDown(code: Int, event: KeyEvent): Boolean =
+        if (code == KeyEvent.KEYCODE_BACK && isInputViewShown && stepBack()) true else super.onKeyDown(code, event)
+
+    private val opened get() = search != null || full != null || body.childCount > 1 || translate != null
+
+    /** Geri: önce açık kart, arama, panel ya da çeviri kapanır; hiçbiri yoksa klavye iner. */
+    private fun stepBack(): Boolean {
+        when {
+            full?.close() == true -> {}
+            search != null -> closeSearch(true)
+            full != null || body.childCount > 1 -> closePanel()
+            translate != null -> closeTranslate()
+            else -> return false
         }
-        return super.onKeyDown(code, event)
+        return true
     }
+
+    // Android 13'ten beri geri hareketi tuş olarak gelmez; açık panel varken biz karşılarız.
+    private var backOn = false
+    private val back by lazy { android.window.OnBackInvokedCallback { stepBack() } }
+    private fun watchBack(want: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < 33 || !::body.isInitialized) return
+        if (want == backOn) return
+        val d = window.window?.onBackInvokedDispatcher ?: return
+        backOn = want
+        if (want) d.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, back) else d.unregisterOnBackInvokedCallback(back)
+    }
+
+    private var asked: String? = null
+    private var askedBy: String? = null
+    private var askedOff = false
+    /** Çeviri çubuğu kapalıyken geçerli dil. */
+    private val own get() = asked?.takeIf { !askedOff } ?: Prefs.language
 
     /** Adres çubuğunda da öneri çıkar; orada kelime kendiliğinden düzeltilmez. */
     private fun suggests(f: Field, type: Int) = f == Field.URL || f == Field.TEXT && type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
@@ -348,7 +379,7 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
 
     private fun layoutKeys() {
         val f = if (inner != null) Field.TEXT else field
-        board.spaceText = if (Prefs.languageList.size > 1 || translate != null) lang.data.name else ""
+        board.spaceText = if (Prefs.languageList.size > 1 || translate != null || lang.code != Prefs.language) lang.data.name else ""
         board.glideAllowed = Prefs.glide && f == Field.TEXT && kind == Board.LETTERS && !lang.converts && lang.spaces && lang.code != "ko" && lang.code != "vi"
         val label = info.actionLabel?.toString()?.takeIf { info.actionId != 0 && it.length <= 8 }
         board.enterText = label
@@ -453,7 +484,7 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
 
     fun useLanguage(code: String, save: Boolean) {
         typing.settle()
-        if (save) Prefs.language = code
+        if (save) { Prefs.language = code; askedOff = true }
         lang = app.layouts[code]
         kind = Board.LETTERS
         suggesting = if (inner != null) true else Prefs.suggestions && suggests(field, info.inputType)
@@ -562,7 +593,7 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         translate = null
         top.removeAllViews()
         app.translating.close()
-        useLanguage(Prefs.language, false)
+        useLanguage(own, false)
         strip.show(null)
     }
 

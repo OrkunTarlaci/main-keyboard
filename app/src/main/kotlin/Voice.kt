@@ -53,6 +53,8 @@ class Voice(private val context: Context, private val out: Out) {
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, Prefs.voiceOffline)
+        // Varsayılanı açıktır ve küfürleri yıldızlar; söylenen olduğu gibi yazılsın.
+        if (Build.VERSION.SDK_INT >= 33) putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, false)
         val m = mic
         if (m != null && Build.VERSION.SDK_INT >= 33) {
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, m.source)

@@ -79,7 +79,8 @@ class UserWords(private val file: File?) {
 
 /** Bir dilin öneri motoru: hazır sözlük + kullanıcının kelimeleri. */
 class Engine(val code: String, private val dict: Dict?, val user: UserWords, private val seeds: Map<String, List<String>> = emptyMap()) {
-    fun known(word: String) = (dict?.frequency(word) ?: 0) > 0 || user.count(word) >= 2
+    private val extra: Map<String, Int> = if (code == "tr") ROUGH_TR else emptyMap()
+    fun known(word: String) = (dict?.frequency(word) ?: 0) > 0 || word in extra || user.count(word) >= 2
 
     private fun next(word: String): List<String> {
         val mine = user.next(word)
@@ -112,7 +113,7 @@ class Engine(val code: String, private val dict: Dict?, val user: UserWords, pri
         val have = matches.mapTo(HashSet()) { it.word }
         val limit = if (word.length <= 2) .3f else if (word.length <= 4) 1f else 1.6f
         user.each { all ->
-            for ((w, n) in all) {
+            for (from in arrayOf(all, extra)) for ((w, n) in from) {
                 if (n < 2 && w != word || w in have || w.length < word.length - 1) continue
                 if (keys.cost(word[0], w[0], null) > .8f) continue
                 val c = prefixCost(word, w, keys)
@@ -157,7 +158,7 @@ class Engine(val code: String, private val dict: Dict?, val user: UserWords, pri
     /** Türkçe ekler sözlüğe sığmaz: bilinen gövde + ek ise yazılana dokunulmaz. */
     private fun wellFormed(word: String): Boolean {
         if (code != "tr") return false
-        for (cut in word.length - 1 downTo 3) if ((dict?.frequency(word.substring(0, cut)) ?: 0) > 25 && SUFFIX.matches(word.substring(cut))) return true
+        for (cut in word.length - 1 downTo 3) if (((dict?.frequency(word.substring(0, cut)) ?: 0) > 25 || word.substring(0, cut) in extra) && SUFFIX.matches(word.substring(cut))) return true
         return false
     }
 
@@ -167,7 +168,7 @@ class Engine(val code: String, private val dict: Dict?, val user: UserWords, pri
         val cost = GlideCost(path, keys)
         val have = found.mapTo(HashSet()) { it.word }
         user.each { all ->
-            for ((w, n) in all) {
+            for (from in arrayOf(all, extra)) for ((w, n) in from) {
                 if (n < 2 || w in have || w.length < 2) continue
                 val a = keys[w.first()] ?: continue
                 val b = keys[w.last()] ?: continue
@@ -180,6 +181,11 @@ class Engine(val code: String, private val dict: Dict?, val user: UserWords, pri
     }
 
     private companion object {
+        /** Hazır sözlükte olmayan ya da çok geride kalan küfürler; sansürlenmez, başka kelimeye çevrilmez. */
+        val ROUGH_TR = ("sik siki sikik sikiş sikişmek sikko sikim sikimde sikime sikimin sikeyim sikerim sikerler siker sikti siktim siktir siktirgit siktiğimin " +
+            "hassiktir amk aq mk oç amına amınakoyim amınakoyayım amcık amcıklar orospu orospuluk orospuçocuğu piç piçlik göt götü götveren götlek yarrak yarrağı yarrağım yarak dalyarak " +
+            "taşak taşağı taşaklı kaltak pezevenk ibne ibnelik gavat kahpe kahpelik puşt bok boktan boku sıçtı sıçtım sıçayım sıçmak osur osurmak osuruk ulan lan ananı ananın " +
+            "avradını şerefsiz yavşak kevaşe döl dangalak gerizekalı salak mal").split(' ').associateWith { 2 }
         val SUFFIX = Regex(
             "(l[ae]r)?((y|n|s)?[ıiuüae]|[ıiuü]?[mn]|[ıiuü]?[mn][ıiuü]z|s[ıiuü]|l[ae]r[ıi]|n[ıiuü]n|[ıiuü]n)?(y?[ae]|n?[dt][ae](n|ki)?|y?l[ae]|n?[ıiuü]n?|c[ae]|ki)?" +
                 "(m[ae])?([ıiuü]yor|[ae]c[ae][kğ]|[dt][ıiuü]|m[ıiuü]ş|s[ae]|m[ae]l[ıi]|[ae]?r|m[ae]z?|y?[ıiuü]p|m[ae]k|m[ae]d[ae]n)?([dt][ıiuü]|m[ıiuü]ş|s[ae])?(m|n|k|s[ıiuü]n|[ıiuü]m|[ıiuü]z|n[ıiuü]z|s[ıiuü]n[ıiuü]z|l[ae]r)?",
