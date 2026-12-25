@@ -150,7 +150,7 @@ private fun LazyListScope.home(context: Context, enabled: Boolean, chosen: Boole
             if (text.isEmpty()) Text("Klavyeyi burada dene", color = Soft)
             BasicTextField(text, { text = it }, Modifier.fillMaxWidth(), textStyle = TextStyle(Ink, 16.5f.sp), cursorBrush = SolidColor(Accent), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))
         }
-        Spacer(Modifier.height(24.dp))
+        Box(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 24.dp), Alignment.Center) { Text("Orkun Tarlacı tarafından geliştirildi", color = Soft, size = 13f) }
     }
 }
 

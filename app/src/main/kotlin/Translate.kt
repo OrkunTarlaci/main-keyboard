@@ -51,7 +51,12 @@ class Translating(private val app: App) {
         if (pair == key && (ready || !anyNetwork)) return
         close()
         pair = key
-        val t = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(from).setTargetLanguage(to).build())
+        val t = runCatching { Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(from).setTargetLanguage(to).build()) }.getOrElse {
+            Log.w(TAG, "Çeviri açılamadı", it)
+            pair = ""
+            onStatus("Çeviri açılamadı", false)
+            return
+        }
         translator = t
         val metered = app.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
         val conditions = DownloadConditions.Builder().apply { if (!anyNetwork) requireWifi() }.build()
