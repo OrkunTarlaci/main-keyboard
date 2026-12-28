@@ -98,6 +98,19 @@ class Dict(source: ByteBuffer) {
         return n
     }
 
+    fun node(word: String): Int = find(word)
+
+    /** Bütün kelimeler; ağaç bir kez gezilir. */
+    fun each(block: (String, Int) -> Unit) {
+        val sb = StringBuilder()
+        fun go(n: Int) {
+            val f = freq[n].toInt()
+            if (f != 0) block(sb.toString(), f)
+            for (c in first[n] until first[n + 1]) { sb.append(chars[c]); go(c); sb.setLength(sb.length - 1) }
+        }
+        go(0)
+    }
+
     /** 0: sözlükte yok, 1..127: sıklık. */
     fun frequency(word: String): Int = find(word).let { if (it < 0) 0 else freq[it].toInt() and 127 }
     fun proper(word: String): Boolean = find(word).let { it >= 0 && freq[it] < 0 }
@@ -139,7 +152,7 @@ class Dict(source: ByteBuffer) {
     }
 
     /** Yazılana benzeyen ve onunla başlayan kelimeler, en olasıdan başlayarak. */
-    fun search(typed: String, keys: KeyMap, touches: List<FloatArray?>?, count: Int = 8, boost: (String) -> Float = { 0f }): List<Match> {
+    fun search(typed: String, keys: KeyMap, touches: List<FloatArray?>?, count: Int = 8, suffixes: Suffixes? = null, boost: (String) -> Float = { 0f }): List<Match> {
         val n = typed.length
         if (n == 0 || n > 30) return emptyList()
         val limit = when {
@@ -147,7 +160,8 @@ class Dict(source: ByteBuffer) {
             n == 2 -> .75f
             n == 3 -> 1f
             n <= 5 -> 1.35f
-            else -> 2f
+            n <= 9 -> 2f
+            else -> 2.3f
         }
         val found = HashMap<String, Match>()
         val scores = PriorityQueue<Float>()
@@ -192,15 +206,81 @@ class Dict(source: ByteBuffer) {
             }
         }
 
+        // Yanlışlıkla basılan harf çoğunlukla komşu tuştur; uzaktaki bir harfin fazladan basılması daha seyrektir.
+        val drop = FloatArray(n) { i ->
+            fun near(j: Int) = j in 0 until n && keys.cost(typed[i], typed[j], null) < KeyMap.FAR
+            if (i > 0 && typed[i] == typed[i - 1]) .5f else if (near(i - 1) || near(i + 1)) 1f else 1.15f
+        }
+
+        /** Gövdeden sonrasını ek kurallarıyla sürdürür. [hold]: yer değiştirmiş iki harften beklenen ikincisi. */
+        fun inflect(root: Int, flags: Int, from: Int, spent: Float) {
+            val s = suffixes!!
+            val stem = sb.toString()
+            val base = RARE + best[root] * UNIT * .15f
+            fun put(cost: Float, count: Int, extra: Int) {
+                val word = sb.toString()
+                val score = base - count * .12f - cost * WEIGHT - extra * .12f + boost(word)
+                val old = found[word]
+                if (old != null && old.score >= score) return
+                found[word] = Match(word, score, cost, false, extra > 0)
+                scores.add(score)
+                if (scores.size > count + 4) scores.poll()
+            }
+            fun state(at: Int, vowel: Char, last: Char, i: Int, cost: Float, hold: Char?, depth: Int, start: Int) {
+                if (base - depth * .12f - cost * WEIGHT + 2f < floor()) return
+                if (depth > 0 && hold == null && Suffixes.complete(at)) {
+                    if (i == n) put(cost, depth, 0) else if (i == n - 1 && cost + drop[i] <= limit) put(cost + drop[i], depth, 0)
+                }
+                if (depth > 6) return
+                for (arc in Suffixes.arcs(at)) {
+                    if (at == Suffixes.S_VERB && !Suffixes.aorist(arc.shape, sb.toString())) continue
+                    val text = s.shape(arc, vowel, last) ?: continue
+                    if (depth == 0) {
+                        val open = text[0] in Suffixes.VOWELS
+                        if (start and 1 != 0 && open || start and 2 != 0 && !open) continue
+                    }
+                    var v = vowel
+                    for (c in text) if (c in Suffixes.VOWELS) v = c
+                    fun letters(k: Int, i: Int, cost: Float, hold: Char?) {
+                        if (k == text.length) return state(arc.to, v, text.last(), i, cost, hold, depth + 1, 0)
+                        val ch = text[k]
+                        if (hold != null) {
+                            if (ch == hold) { sb.append(ch); letters(k + 1, i, cost, null); sb.setLength(sb.length - 1) }
+                            return
+                        }
+                        if (i == n) {
+                            // Yazılan ekin ortasında bitti: ekin kalanı tamamlama sayılır.
+                            if (k > 0 && cost <= 1f && Suffixes.complete(arc.to)) { val m = sb.length; sb.append(text, k, text.length); put(cost, depth + 1, text.length - k); sb.setLength(m) }
+                            if (cost + .95f > limit) return
+                        } else if (cost + drop[i] <= limit) letters(k, i + 1, cost + drop[i], null)
+                        sb.append(ch)
+                        if (i < n) {
+                            val c = cost + keys.cost(typed[i], ch, touches?.getOrNull(i))
+                            if (c <= limit) letters(k + 1, i + 1, c, null)
+                            if (i + 1 < n && ch == typed[i + 1] && ch != typed[i] && cost + .7f <= limit) letters(k + 1, i + 2, cost + .7f, typed[i])
+                        }
+                        val m = cost + if (sb.length > 1 && sb[sb.length - 2] == ch) .5f else .95f
+                        if (m <= limit) letters(k + 1, i, m, null)
+                        sb.setLength(sb.length - 1)
+                    }
+                    letters(0, i, cost, hold)
+                }
+            }
+            val vowel = stem.lastOrNull { it in Suffixes.VOWELS } ?: return
+            if (flags and Suffixes.VERB != 0) state(Suffixes.S_VERB, vowel, stem.last(), from, spent, null, 0, (if (flags and Suffixes.HARD != 0) 1 else 0) or if (flags and Suffixes.SOFT != 0) 2 else 0)
+            if (flags and Suffixes.YOR != 0) state(Suffixes.S_YOR, vowel, stem.last(), from, spent, null, 0, 0)
+            if (flags and Suffixes.NOUN != 0) state(Suffixes.S_NOUN, vowel, stem.last(), from, spent, null, 0, (if (flags and Suffixes.HARD2 != 0) 1 else 0) or if (flags and Suffixes.SOFT2 != 0) 2 else 0)
+        }
+
         fun walk(node: Int, i: Int, cost: Float) {
+            if (suffixes != null && n > 4 && i < n) suffixes.stems[node]?.let { inflect(node, it, i, cost) }
             if (best[node] * UNIT - cost * WEIGHT + 2f < floor()) return
             if (i == n) {
                 offer(node, cost, 0)
                 complete(node, cost, if (cost == 0f) count else 2)
             } else {
                 // Fazladan basılmış harf
-                val twice = i > 0 && typed[i] == typed[i - 1]
-                val skip = cost + if (twice) .5f else 1f
+                val skip = cost + drop[i]
                 if (n > 2 && skip <= limit) walk(node, i + 1, skip)
             }
             for (c in first[node] until first[node + 1]) {
@@ -278,6 +358,8 @@ class Dict(source: ByteBuffer) {
     companion object {
         const val UNIT = .11f
         const val WEIGHT = 4.4f
+        /** Sözlüğe girmemiş ekli kelimenin puanı: listedeki seyrek kelimeler kadar. */
+        const val RARE = .2f
         const val GLIDE = 2.6f
         fun userScore(count: Int) = 5.2f + min(3f, ln(count.toFloat()) * .7f)
     }

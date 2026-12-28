@@ -82,7 +82,7 @@ class Voice(private val context: Context, private val out: Out) {
             SpeechRecognizer.isRecognitionAvailable(context) -> SpeechRecognizer.createSpeechRecognizer(context)
             else -> return null
         }
-        r.setRecognitionListener(listener)
+        r.setRecognitionListener(Listener().also { listener = it })
         recognizer = r
         return r
     }
@@ -141,6 +141,16 @@ class Voice(private val context: Context, private val out: Out) {
         runCatching { r.startListening(intent(tag)) }.onFailure { Log.w(TAG, "Dinleme başlamadı", it); stop("Dinleme başlatılamadı") }
     }
 
+    /** Süren cümleyi bırakıp yeniden dinler. Tanıyıcı baştan kurulur ki eski cümlenin geciken sonucu gelmesin. */
+    fun again() {
+        if (!on) return
+        listener = null
+        recognizer?.destroy()
+        recognizer = null
+        retries = 0
+        create()?.let(::listen) ?: stop()
+    }
+
     fun stop(message: String? = null) {
         if (!on) return
         on = false
@@ -161,7 +171,10 @@ class Voice(private val context: Context, private val out: Out) {
 
     private fun Bundle.text() = getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
 
-    private val listener = object : RecognitionListener {
+    private var listener: Listener? = null
+
+    private inner class Listener : RecognitionListener {
+        private val on get() = this@Voice.on && listener === this
         override fun onReadyForSpeech(params: Bundle?) { Log.i(TAG, "Ses: dinliyor, ${SystemClock.elapsedRealtime() - asked} ms") }
         override fun onBeginningOfSpeech() { Log.i(TAG, "Ses: konuşma başladı, ${SystemClock.elapsedRealtime() - asked} ms") }
         override fun onRmsChanged(rms: Float) { if (on && mic == null) out.onVoiceLevel(((rms + 2) / 12).coerceIn(0f, 1f)) }

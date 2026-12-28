@@ -171,7 +171,7 @@ class Typing(private val ime: Ime) {
                 reset()
                 word.append(typed); keepTyped = true
                 repeat(typed.length) { touches += null }
-                if (learning) { val code = lang.code; val w = lang.lower(typed); app.worker.execute { app.brain.engine(code).user.learn(null, w, 2) } }
+                if (learning) { val code = lang.code; val w = lang.lower(typed); app.worker.execute { app.brain.engine(code).user.learn(null, w, Engine.SURE) } }
                 return refresh()
             }
         }
@@ -404,15 +404,27 @@ class Typing(private val ime: Ime) {
         val text = said.trim()
         if (composing) settle()
         if (text.isEmpty() && !spoken) return
+        // Mesaj gönderilip alan boşaldıysa bu ses hâlâ gönderilen cümledir; boş alana yeniden yazılmaz.
+        if (spoken && speechGone()) return ime.speechSent()
         val lead = if (!spoken) { voiceLead = if (needsSpace()) " " else ""; voiceUp = ime.board.shift > 0; voiceLead } else voiceLead
         val body = if (voiceUp && text.isNotEmpty()) lang.upper(text.take(1)) + text.drop(1) else text
         edit { if (final) commitText(if (text.isEmpty()) "" else lead + body, 1) else setComposingText(lead + body, 1) }
         spoken = !final
         if (final) { reset(); previous = text.substringAfterLast(' ').let(lang::lower).takeIf { it.isNotEmpty() }; ime.updateShift() }
     }
+    /** Sesle yazılmakta olan metin uygulama tarafından silindi mi? */
+    fun speechGone(): Boolean {
+        val c = ic ?: return false
+        return emptied(c.getTextBeforeCursor(1, 0), c.getTextAfterCursor(1, 0))
+    }
+    /** Gönderilen cümleyi unutur; bundan sonra söylenen yeni yazıdır. */
+    fun speechDrop() { spoken = false; reset(); previous = null; ime.updateShift() }
     private var voiceLead = ""
     private var voiceUp = false
     fun speechEnd() { if (spoken) { edit { finishComposingText() }; spoken = false } }
 
-    private companion object { const val CLOSERS = ".,!?:;)…،؟" }
+    companion object {
+        fun emptied(before: CharSequence?, after: CharSequence?) = before != null && after != null && before.isEmpty() && after.isEmpty()
+        private const val CLOSERS = ".,!?:;)…،؟"
+    }
 }

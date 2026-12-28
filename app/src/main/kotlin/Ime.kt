@@ -286,7 +286,9 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
 
     override fun onUpdateSelection(oldStart: Int, oldEnd: Int, start: Int, end: Int, composeStart: Int, composeEnd: Int) {
         super.onUpdateSelection(oldStart, oldEnd, start, end, composeStart, composeEnd)
-        if (inner == null && !voice.on) typing.selection(start, end, composeStart, composeEnd)
+        if (inner != null) return
+        if (!voice.on) typing.selection(start, end, composeStart, composeEnd)
+        else if (end == 0 && oldEnd > 0 && typing.speechGone()) speechSent()
     }
 
     fun innerSelection(from: InnerField, start: Int, end: Int, composeStart: Int, composeEnd: Int) {
@@ -631,6 +633,11 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         voice.start(lang.tag)
     }
     override fun onVoiceText(text: String, final: Boolean) = typing.speech(text, final)
+    /** Sesle yazılan mesaj gönderildi: o cümlenin kalanı atılır, sıradaki söz için dinleme baştan başlar. */
+    fun speechSent() {
+        typing.speechDrop()
+        voice.again()
+    }
     override fun onVoiceLevel(level: Float) = strip.level(level)
     override fun onVoiceState(on: Boolean, message: String?) {
         if (!on) typing.speechEnd()

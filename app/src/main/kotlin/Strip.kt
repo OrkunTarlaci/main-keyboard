@@ -163,28 +163,43 @@ class WordsView(context: Context, private val ime: Ime, private val palette: Pal
         invalidate()
     }
 
-    override fun onDraw(canvas: Canvas) {
-        val w = width / 3f
+    /** "Nintendo switch" gibi devam önerilerinde yalnız yeni kelime yazılır. */
+    private fun shown(i: Int, s: String) = if (i != 1 && cells.any { c -> c != null && c != s && s.startsWith("$c ", true) }) s.substringAfter(' ') else s
+
+    /** Üç eşit bölme; uzun kelime sığmıyorsa genişlik kelimelerin boyuna göre paylaşılır. */
+    private fun edges(): FloatArray {
         ink.textSize = dp(17f)
+        val need = FloatArray(3) { i -> cells.getOrNull(i)?.let { ink.measureText(shown(i, it)) + dp(16f) } ?: 0f }
+        if (need.all { it <= width / 3f }) return FloatArray(4) { it * width / 3f }
+        for (i in need.indices) need[i] = need[i].coerceAtLeast(dp(44f))
+        val sum = need.sum()
+        val out = FloatArray(4)
+        for (i in 0..2) out[i + 1] = out[i] + need[i] / sum * width
+        return out
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val at = edges()
         cells.forEachIndexed { i, s ->
-            if (i == down) { fill.color = palette.text.alpha(.12f); canvas.drawRoundRect(i * w + dp(3f), dp(2f), (i + 1) * w - dp(3f), height - dp(2f), dp(9f), dp(9f), fill) }
-            if (i > 0 && s != null && cells[i - 1] != null) { fill.color = palette.text.alpha(.14f); canvas.drawRect(i * w - dp(.5f), height * .3f, i * w + dp(.5f), height * .7f, fill) }
+            val x = at[i]
+            val w = at[i + 1] - x
+            if (i == down) { fill.color = palette.text.alpha(.12f); canvas.drawRoundRect(x + dp(3f), dp(2f), x + w - dp(3f), height - dp(2f), dp(9f), dp(9f), fill) }
+            if (i > 0 && s != null && cells[i - 1] != null) { fill.color = palette.text.alpha(.14f); canvas.drawRect(x - dp(.5f), height * .3f, x + dp(.5f), height * .7f, fill) }
             if (s == null) return@forEachIndexed
             ink.color = if (i == 1 && strong) palette.accent else palette.text
             ink.isFakeBoldText = i == 1 && strong
-            // "Nintendo switch" gibi devam önerilerinde yalnız yeni kelime yazılır.
-            val shown = if (i != 1 && cells.any { c -> c != null && c != s && s.startsWith("$c ", true) }) s.substringAfter(' ') else s
+            val shown = shown(i, s)
             ink.textSize = dp(17f)
             val room = (w - dp(12f)) / ink.measureText(shown)
-            if (room < 1f) ink.textSize *= room.coerceAtLeast(.76f)
+            if (room < 1f) ink.textSize *= room.coerceAtLeast(.68f)
             val t = TextUtils.ellipsize(shown, ink, w - dp(12f), TextUtils.TruncateAt.START)
-            canvas.drawText(t, 0, t.length, w * (i + .5f), height / 2f - (ink.ascent() + ink.descent()) / 2, ink)
+            canvas.drawText(t, 0, t.length, x + w / 2, height / 2f - (ink.ascent() + ink.descent()) / 2, ink)
         }
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { down = (e.x / (width / 3f)).toInt().coerceIn(0, 2); held = false; postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong()) }
+            MotionEvent.ACTION_DOWN -> { val at = edges(); down = if (e.x < at[1]) 0 else if (e.x < at[2]) 1 else 2; held = false; postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong()) }
             MotionEvent.ACTION_UP -> { removeCallbacks(hold); val s = cells.getOrNull(down); down = -1; if (!held && s != null) { ime.onPress(); ime.typing.choose(s) } }
             MotionEvent.ACTION_CANCEL -> { removeCallbacks(hold); down = -1 }
         }
