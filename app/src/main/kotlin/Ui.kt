@@ -25,7 +25,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.PathParser
 
-/** Renkler; koyu tema Gboard görüntülerinden örneklendi. */
 class Palette(
     val bg: Int, val key: Int, val func: Int, val text: Int, val funcText: Int, val soft: Int,
     val panel: Int, val field: Int, val accent: Int, val onAccent: Int, val light: Boolean = false,
@@ -60,7 +59,6 @@ fun Context.px(v: Float) = (v * density + .5f).toInt()
 fun View.dp(v: Float) = context.dp(v)
 fun View.px(v: Float) = context.px(v)
 
-/** Yol verisinden çizilen simge. */
 class Icon(data: String, private val size: Int, color: Int) : Drawable() {
     private val source = PathParser.createPathFromPathData(data)
     private val path = Path()

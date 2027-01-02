@@ -25,18 +25,14 @@ class App : Application() {
     val emoji by lazy { EmojiData(this) }
     val clips by lazy { Clips(this) }
     val brain by lazy { Brain(this) }
-    /** Google Çeviri uygulamasından dönen, yazılmayı bekleyen metin. */
     var fromGoogle: String? = null
-    /** Çevirinin yazılacağı uygulama. */
     var googleFor: String? = null
     val translating by lazy { Translating(this) }
     val kitchen by lazy { Kitchen(this) }
 
-    /** Öneri hesapları sırayla, ekranı hiç bekletmeden burada yapılır. */
     val worker = Executors.newSingleThreadExecutor { Thread(it, "oneri").apply { priority = Thread.NORM_PRIORITY + 1 } }
     val slow = Executors.newFixedThreadPool(2) { Thread(it, "arka").apply { priority = Thread.MIN_PRIORITY } }
 
-    /** Telefon yeniden başlayıp ilk kez açılana kadar kişisel verilere dokunulmaz. */
     val unlocked get() = getSystemService(UserManager::class.java).isUserUnlocked
 
     override fun onCreate() {
@@ -56,7 +52,6 @@ fun Context.open(intent: Intent, failure: String = "Bunu açacak uygulama yok") 
 
 fun Context.toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
-/** Ayarlar. Kilit ekranında da okunabilsin diye cihaz korumalı alanda durur; kişisel veri içermez. */
 object Prefs {
     lateinit var store: SharedPreferences
         private set
@@ -106,11 +101,8 @@ object Prefs {
 
     var voice by Flag("sesle_yazma", true)
     var voiceOffline by Flag("ses_cevrimdisi", true)
-    /** Kısık sesleri yok sayma: 0 kapalı, 1 düşük, 2 orta, 3 yüksek. */
     var voiceGate by Num("ses_kapisi", 2)
-    /** Arka planla kullanıcının sesi arasında ölçülmüş sınır, dBFS; 0 ölçülmedi. */
     var voiceLimit by Num("ses_siniri", 0)
-    /** Açılış tınısının düzeyi, yüzde. */
     var voiceSound by Num("ses_tini", 15)
     var voicePunctuation by Flag("ses_noktalama", false)
 

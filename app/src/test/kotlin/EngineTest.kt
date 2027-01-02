@@ -11,7 +11,6 @@ class EngineTest {
     private fun asset(n: String) = ByteBuffer.wrap(File("src/main/assets/$n").readBytes())
     private val langs = Json { ignoreUnknownKeys = true }.decodeFromString<Map<String, LangData>>(File("src/main/assets/duzen.json").readText()).mapValues { Lang(it.key, it.value) }
 
-    /** Gerçek düzendeki tuş ortaları. */
     private fun keys(code: String): KeyMap {
         val rows = langs.getValue(code).data.rows
         val columns = rows.maxOf { it.size }
@@ -75,7 +74,6 @@ class EngineTest {
         assertTrue(hit >= 15 && top3 >= 18)
     }
 
-    /** Gerçek parmak: harfin tam ortasından geçmez, köşeleri keser, sonda biraz taşar. */
     @Test fun titrekKaydirma() {
         val list = ("naber merhaba nasılsın tamam güzel evet hayır teşekkürler görüşürüz yarın bugün akşam sabah okul para araba telefon bilgisayar neden çünkü " +
             "gidiyorum geliyorum yapıyorum istiyorum seviyorum biliyorum bekle hemen şimdi sonra belki lazım kardeşim abi hocam nerede kaç saat gün hafta").split(' ')
@@ -142,10 +140,8 @@ class EngineTest {
         assertEquals("chào", v("chaof"))
     }
 
-    /** Vietnamca işaretler Telex ile yazılır; tuşta yalnız temel harf aranır. */
     private fun c0(c: Char) = if (c == 'đ') 'd' else java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFD)[0]
 
-    /** Çeviri istenen her dilin düzeni, harfleri ve sözlüğü tam olmalı. */
     @Test fun butunDiller() {
         val mlkit = "af ar be bg bn ca cs cy da de el en eo es et fa fi fr ga gl gu he hi hr ht hu id is it ja ka kn ko lt lv mk mr ms mt nl no pl pt ro ru sk sl sq sv sw ta te th tl tr uk ur vi zh".split(" ")
         assertEquals(mlkit.toSet(), langs.keys)
@@ -154,7 +150,6 @@ class EngineTest {
             assertTrue(code, l.data.rows.all { it.size in 6..13 })
             if (code == "zh" || code == "ja") continue
             val d = Dict(asset("dict/$code.bin"))
-            // Sözlüğün en sık kelimelerinin harfleri tuşlarda ya da uzun basışta bulunmalı.
             val have = (l.data.rows.flatten().flatMap { it.split('|') } + l.data.more.values.flatten()).joinToString("").toSet() + l.data.rows.flatten().flatMap { it.split('|') }.flatMap { l.lower(it).toList() }
             val top = d.top(400)
             val missing = top.flatMap { w -> w.toList() }.filter { it !in have && it.isLetter() && code != "ko" && !(code == "vi" && c0(it) in 'a'..'z') }.groupingBy { it }.eachCount()
@@ -166,7 +161,6 @@ class EngineTest {
         }
     }
 
-    /** Kısık ses susturulur, yüksek ses başı kesilmeden geçer. */
     @Test fun kisikSes() {
         fun tone(db: Double) = ShortArray(320) { i -> (Math.pow(10.0, db / 20) * 32767 * 1.414 * Math.sin(i * .3)).toInt().toShort() }
         fun peak(l: List<ShortArray>) = l.maxOfOrNull { f -> f.maxOf { kotlin.math.abs(it.toInt()) } } ?: 0
@@ -184,7 +178,6 @@ class EngineTest {
         repeat(10) { high.push(tone(-15.0)) }
         repeat(60) { high.push(tone(-36.0)) }
         assertEquals("az önce konuşandan çok daha kısık", false, high.open)
-        // Arka planda -30 dB'lik video, konuşan -20 dB: sınır ikisinin arasına düşmeli.
         val video = List(150) { if (it % 3 == 0) -30f else -42f }
         val talk = List(200) { if (it % 2 == 0) -20f else -45f }
         val limit = voiceLimit(video, talk)
@@ -205,7 +198,6 @@ class EngineTest {
         assertEquals(5, all.size)
     }
 
-    /** Küfürler sansürlenmez: olduğu gibi kalır, yarım yazılınca da önerilir. */
     @Test fun sansurYok() {
         val words = listOf("siktir", "sikeyim", "sikerim", "sik", "amk", "aq", "amına", "amınakoyim", "orospu", "piç", "göt", "götveren", "yarrak", "yarak", "taşak", "kaltak", "pezevenk", "ibne", "gavat", "kahpe", "bok", "boktan", "şerefsiz", "salak", "gerizekalı", "mal", "lan", "ulan", "sikik", "sikiş", "amcık", "puşt", "dalyarak", "siktirgit", "hassiktir", "ananı", "sıçtı", "sıçayım", "osur", "mk", "oç")
         assertEquals(emptyList<String>(), words.mapNotNull { w -> hints(w).fix?.let { "$w->$it" } })

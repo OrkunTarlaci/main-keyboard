@@ -12,13 +12,11 @@ import kotlinx.serialization.builtins.ListSerializer
 @Serializable
 data class Clip(val text: String, val time: Long, val pinned: Boolean = false)
 
-/** Pano geçmişi. Yalnız telefonda durur; sabitlenmeyenler bir saat sonra silinir, gizli işaretli olanlar hiç alınmaz. */
 class Clips(private val app: App) {
     private val file = File(app.filesDir, "pano.json")
     private val manager = app.getSystemService(ClipboardManager::class.java)
     private var list: List<Clip> = emptyList()
     private var loaded = false
-    /** Az önce kopyalanan: şeritte tek dokunuşla yapıştırılır. */
     var fresh: String? = null
         private set
     private var freshAt = 0L

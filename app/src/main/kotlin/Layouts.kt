@@ -10,7 +10,6 @@ import kotlinx.serialization.Serializable
 enum class Do { TEXT, SHIFT, DELETE, SYMBOLS, MORE, LETTERS, NUMPAD, EMOJI, LANGUAGE, SPACE, ENTER }
 enum class Look { LETTER, FUNCTION, PILL }
 
-/** Bir tuş. [width] satır genişliğinin oranıdır. */
 class Key(
     val act: Do, val width: Float, val low: String = "", val up: String = low, val hint: String? = null,
     val more: List<String> = emptyList(), val look: Look = Look.LETTER,
@@ -26,7 +25,6 @@ class Row(val keys: List<Key>)
 class LangData(@SerialName("ad") val name: String, @SerialName("tr") val turkish: String, @SerialName("sira") val rows: List<List<String>>, @SerialName("uzun") val more: Map<String, List<String>> = emptyMap())
 
 class Lang(val code: String, val data: LangData) {
-    /** Konuşma tanıma ve sistem için tam etiket. */
     val tag = when (code) {
         "tr" -> "tr-TR"; "en" -> "en-US"; "zh" -> "cmn-Hans-CN"; "ja" -> "ja-JP"; "ko" -> "ko-KR"; "ar" -> "ar-EG"; "pt" -> "pt-BR"; "no" -> "nb-NO"
         "he" -> "iw-IL"; "tl" -> "fil-PH"; "uk" -> "uk-UA"; "cs" -> "cs-CZ"; "da" -> "da-DK"; "sv" -> "sv-SE"; "el" -> "el-GR"; "hi" -> "hi-IN"
@@ -37,7 +35,6 @@ class Lang(val code: String, val data: LangData) {
     }
     val locale: Locale = Locale.forLanguageTag(code)
     val rtl = code == "ar" || code == "fa" || code == "ur" || code == "he"
-    /** Harfleri birleştirilerek, aday seçilerek yazılan diller. */
     val converts = code == "zh" || code == "ja"
     val hasCase = data.rows.flatten().any { '|' !in it && it.uppercase(locale) != it }
     val hasShift = hasCase || data.rows.flatten().any { '|' in it }
@@ -76,9 +73,7 @@ class Layouts(context: Context) {
     val all: Map<String, Lang> = context.assets.open("duzen.json").bufferedReader().use { it.readText() }
         .let { json.decodeFromString<Map<String, LangData>>(it) }.mapValues { Lang(it.key, it.value) }
 
-    /** Türkçe alfabeye göre sıralı dil listesi. */
     val sorted: List<Lang> = all.values.sortedWith(compareBy(java.text.Collator.getInstance(Locale.forLanguageTag("tr"))) { it.data.turkish })
-    /** Android'in dil bilgisinden klavye dili; eski ve bölgesel kodlar eşlenir. */
     fun code(l: Locale): String? = when (val c = l.toLanguageTag().substringBefore('-').lowercase()) {
         "iw" -> "he"; "in" -> "id"; "nb", "nn" -> "no"; "fil" -> "tl"; "yue", "cmn" -> "zh"; else -> c
     }.takeIf { it in all }
@@ -108,7 +103,6 @@ class Layouts(context: Context) {
             }
             if (r < source.lastIndex) rows += Row(line.mapIndexed { i, c -> key(c, i, unit) }) else {
                 val sides = if (lang.hasShift) 2 else 1
-                // On iki sütunlu düzenlerde yan tuşlar biraz daralır (Türkçe Q'daki ölçü).
                 val side = if (columns >= 12 && sides == 2 && line.size == 9) .1117f else ((1f - line.size * unit) / sides).coerceIn(.085f, .15f)
                 val width = if (columns >= 11) (1f - side * sides) / line.size else unit
                 val keys = ArrayList<Key>()

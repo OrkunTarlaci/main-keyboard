@@ -16,7 +16,6 @@ import android.widget.inline.InlineContentView
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 
-/** Tuşların üstündeki şerit: solda araçlar, sağda mikrofon, ortada öneriler. */
 @SuppressLint("ViewConstructor")
 class Strip(context: Context, private val ime: Ime, private val palette: Palette) : FrameLayout(context) {
     private val menu = IconView(context, Glyphs.GRID_VIEW_FILL, "Araçlar", palette, 25f)
@@ -61,7 +60,6 @@ class Strip(context: Context, private val ime: Ime, private val palette: Palette
     fun show(h: Hints?) {
         if (listening) return
         when {
-            // Boş alanda parola önerisi, yazarken kelime önerisi öndedir.
             ime.autofill.isNotEmpty() && !ime.typing.composing -> fill(ime.autofill, true)
             h != null && h.words.isNotEmpty() -> { words.show(h); only(words) }
             else -> {
@@ -85,7 +83,6 @@ class Strip(context: Context, private val ime: Ime, private val palette: Palette
             line.removeAllViews()
             views.forEachIndexed { i, v ->
                 (v.parent as? android.view.ViewGroup)?.removeView(v)
-                // Doldurma önerisi kendini ölçemez; genişliğini sistemin verdiği ölçü belirler.
                 val wide = (v as? InlineContentView)?.layoutParams?.width ?: WRAP
                 line.addView(v, lp(wide, px(34f)).apply { if (!center || i < views.lastIndex) marginEnd = px(6f) })
             }
@@ -95,7 +92,6 @@ class Strip(context: Context, private val ime: Ime, private val palette: Palette
         if (center) scroll.post(::clip)
     }
 
-    /** Doldurma önerileri pencerenin üstüne çizilir; kaydırınca yandaki düğmelere taşmasın. */
     private fun clip() {
         for (i in 0 until line.childCount) (line.getChildAt(i) as? InlineContentView)?.let { v ->
             val from = (scroll.scrollX - v.left).coerceIn(0, v.width)
@@ -142,7 +138,6 @@ class Strip(context: Context, private val ime: Ime, private val palette: Palette
     }
 }
 
-/** Üç öneri; ortadaki en güçlü olandır. */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class WordsView(context: Context, private val ime: Ime, private val palette: Palette) : View(context) {
     private var cells: List<String?> = listOf(null, null, null)
@@ -155,7 +150,6 @@ class WordsView(context: Context, private val ime: Ime, private val palette: Pal
 
     fun show(h: Hints) {
         val w = h.words
-        // Düzeltme varsa solda yazılan, ortada düzeltilmişi durur.
         val list = if (h.fix != null) listOf(w[0], h.fix, w.drop(1).firstOrNull { it != h.fix }) else listOf(w.getOrNull(1), w[0], w.getOrNull(2))
         cells = if (h.emoji != null) listOf(list[0], list[1], h.emoji) else list
         strong = h.fix != null
@@ -163,10 +157,8 @@ class WordsView(context: Context, private val ime: Ime, private val palette: Pal
         invalidate()
     }
 
-    /** "Nintendo switch" gibi devam önerilerinde yalnız yeni kelime yazılır. */
     private fun shown(i: Int, s: String) = if (i != 1 && cells.any { c -> c != null && c != s && s.startsWith("$c ", true) }) s.substringAfter(' ') else s
 
-    /** Üç eşit bölme; uzun kelime sığmıyorsa genişlik kelimelerin boyuna göre paylaşılır. */
     private fun edges(): FloatArray {
         ink.textSize = dp(17f)
         val need = FloatArray(3) { i -> cells.getOrNull(i)?.let { ink.measureText(shown(i, it)) + dp(16f) } ?: 0f }

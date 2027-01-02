@@ -9,7 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.serialization.json.Json
 
-/** Sözlüğe sığmayan ekli kelimeler: yanlış yazılınca düzelir, doğru yazılınca dokunulmaz. */
 class EkTest {
     private val dict = Dict(ByteBuffer.wrap(File("src/main/assets/dict/tr.bin").readBytes()))
     private val lang = Json { ignoreUnknownKeys = true }.decodeFromString<Map<String, LangData>>(File("src/main/assets/duzen.json").readText()).getValue("tr").let { Lang("tr", it) }

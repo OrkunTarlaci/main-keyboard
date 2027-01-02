@@ -6,16 +6,13 @@ import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 
-/** Tuşların yazıya dönüştüğü yer: kelime oluşturma, düzeltme, öğrenme, silme. */
 class Typing(private val ime: Ime) {
     private val app get() = ime.app
     private val lang get() = ime.lang
     private val ic: InputConnection? get() = ime.connection()
     private val main = ime.handler
 
-    /** Yazılmakta olan, henüz kesinleşmemiş kelime. */
     private val word = StringBuilder()
-    /** Çince, Japonca ve Korecede kelimenin ham harfleri. */
     private var raw = ""
     private val touches = ArrayList<FloatArray?>()
     private var previous: String? = null
@@ -30,7 +27,6 @@ class Typing(private val ime: Ime) {
     private var undo: Pair<String, String>? = null
     val composing get() = word.isNotEmpty() || raw.isNotEmpty()
 
-    /** Bu alanda kelime kelime mi yazılıyor, yoksa harfler doğrudan mı gidiyor? */
     private val whole get() = lang.converts && ime.field != Field.PASSWORD && ime.field != Field.NUMBER || ime.suggesting
     private val learning get() = ime.suggesting && Prefs.learn && !ime.incognito && app.unlocked
 
@@ -48,7 +44,6 @@ class Typing(private val ime: Ime) {
         hints = Hints(emptyList()); options = emptyList(); undo = null
     }
 
-    /** Kelimeyi olduğu gibi bırakır (dil değişimi, panel açılması, sesle yazma). */
     fun settle() {
         if (composing) {
             if (lang.code == "ja") raw = Japanese.finish(raw)
@@ -136,7 +131,6 @@ class Typing(private val ime: Ime) {
         }
     }
 
-    /** Oluşan kelimeyi yerine yazar; [fix] ise gerekirse düzelterek. */
     private fun InputConnection.place(fix: Boolean) {
         val typed = word.toString()
         if (hintsFor != turn && fix && Prefs.autocorrect && ime.suggesting) hints = compute(typed)
@@ -164,7 +158,6 @@ class Typing(private val ime: Ime) {
     fun delete(times: Int) {
         val c = ic ?: return
         if (times == 0) undo?.let { (typed, fixed) ->
-            // Düzeltmenin hemen ardından silme: yazdığın geri gelir ve bir daha düzeltilmez.
             val before = c.getTextBeforeCursor(fixed.length + 1, 0)?.toString()
             if (before != null && before.startsWith(fixed)) {
                 edit { deleteSurroundingText(before.length, 0); setComposingText(typed, 1) }
@@ -208,7 +201,6 @@ class Typing(private val ime: Ime) {
         return text.length - i
     }
 
-    /** Silme tuşundan sola çekince kelime kelime seçer, bırakınca siler. */
     fun deleteSwipe(steps: Int, done: Boolean) {
         if (composing) { edit { finishComposingText() }; reset() }
         val c = ic ?: return
@@ -223,7 +215,6 @@ class Typing(private val ime: Ime) {
 
     private var guessing = false
 
-    /** Parmak gezerken o ana kadarki yolun kelimesini şeritte gösterir; metne dokunmaz. */
     fun gliding(points: List<FloatArray>) {
         if (guessing) return
         guessing = true
@@ -274,7 +265,6 @@ class Typing(private val ime: Ime) {
         return c.isNotEmpty() && !c[0].isWhitespace() && c[0] !in "([{\"'“‘«/@#-_"
     }
 
-    /** Şeritteki kelimeye dokunuldu. */
     fun choose(text: String) {
         val l = lang
         edit { commitText(if (l.spaces) "$text " else text, 1) }
@@ -300,12 +290,10 @@ class Typing(private val ime: Ime) {
         val mine = ++turn
         val code = lang.code
         val text = raw
-        // Ham harfler hemen görünür, karşılıklar arkada bulunur.
         edit { setComposingText(text, 1) }
         app.worker.execute {
             val user = app.brain.engine(code).user
             val found = if (code == "zh") app.brain.pinyin().options(text) else app.brain.japanese().options(Japanese.finish(text).takeIf { it.all { c -> c > '\u007f' } } ?: text.dropLastWhile { it <= '\u007f' })
-            // Daha önce seçtiğin karşılık öne gelir.
             val sorted = found.sortedByDescending { if (it.used >= text.length) minOf(user.count(it.text), 9) else -1 }
             main.post { if (mine == turn) { options = sorted; ime.showOptions(sorted) } }
         }
@@ -351,7 +339,6 @@ class Typing(private val ime: Ime) {
         }
     }
 
-    /** İmleç kullanıcı tarafından oynatıldıysa bağlam yeniden okunur. */
     fun selection(start: Int, end: Int, composeStart: Int, composeEnd: Int) {
         if (composing) {
             if (composeEnd == end && start == end) return
@@ -397,14 +384,11 @@ class Typing(private val ime: Ime) {
         if (tail.isEmpty()) predict() else ime.showHints(null)
     }
 
-    // ------------------------------------------------------------ Sesle yazma
-
     private var spoken = false
     fun speech(said: String, final: Boolean) {
         val text = said.trim()
         if (composing) settle()
         if (text.isEmpty() && !spoken) return
-        // Mesaj gönderilip alan boşaldıysa bu ses hâlâ gönderilen cümledir; boş alana yeniden yazılmaz.
         if (spoken && speechGone()) return ime.speechSent()
         val lead = if (!spoken) { voiceLead = if (needsSpace()) " " else ""; voiceUp = ime.board.shift > 0; voiceLead } else voiceLead
         val body = if (voiceUp && text.isNotEmpty()) lang.upper(text.take(1)) + text.drop(1) else text
@@ -412,12 +396,10 @@ class Typing(private val ime: Ime) {
         spoken = !final
         if (final) { reset(); previous = text.substringAfterLast(' ').let(lang::lower).takeIf { it.isNotEmpty() }; ime.updateShift() }
     }
-    /** Sesle yazılmakta olan metin uygulama tarafından silindi mi? */
     fun speechGone(): Boolean {
         val c = ic ?: return false
         return emptied(c.getTextBeforeCursor(1, 0), c.getTextAfterCursor(1, 0))
     }
-    /** Gönderilen cümleyi unutur; bundan sonra söylenen yeni yazıdır. */
     fun speechDrop() { spoken = false; reset(); previous = null; ime.updateShift() }
     private var voiceLead = ""
     private var voiceUp = false

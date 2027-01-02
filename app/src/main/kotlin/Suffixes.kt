@@ -1,12 +1,6 @@
 package io.github.orkuntarlaci.klavye
 
-/**
- * Türkçe ek kuralları. Sözlük "ol-ma-yacak-lar-mış" gibi yığılan ekleri tutamaz; gövde sözlükten,
- * devamı buradan gelir. Büyük harfler ses uyumuna göre değişir: A a/e, I ı/i/u/ü, D d/t;
- * Y, S, N yalnız ünlüden sonra, J (ı/i/u/ü) yalnız ünsüzden sonra gelir.
- */
 class Suffixes(dict: Dict) {
-    /** Düğüm → bu harflerle biten gövdeye hangi ekler gelebilir. */
     val stems = HashMap<Int, Int>()
 
     init {
@@ -23,7 +17,6 @@ class Suffixes(dict: Dict) {
                     add(s, VERB or HARD); add(s.dropLast(1) + "d", VERB or SOFT)
                 } else add(s, VERB)
             }
-            // Ad sayılması için çoğulu ve bir hâli de kullanılıyor olmalı.
             if (f in 1..127 && word.length > 1) {
                 val v = word.lastOrNull { it in VOWELS } ?: return@each
                 val a = if (back(v)) 'a' else 'e'
@@ -40,7 +33,6 @@ class Suffixes(dict: Dict) {
 
     private val cache = HashMap<Long, String>()
 
-    /** Ekin bu sesten sonraki yazılışı; gelemiyorsa null. */
     @Synchronized fun shape(arc: Arc, vowel: Char, last: Char): String? {
         val key = (System.identityHashCode(arc).toLong() shl 32) or (vowel.code.toLong() shl 16) or last.code.toLong()
         return cache.getOrPut(key) { build(arc.shape, vowel, last) }.ifEmpty { null }
@@ -70,9 +62,7 @@ class Suffixes(dict: Dict) {
 
     companion object {
         const val VERB = 1; const val NOUN = 2
-        /** Yalnız ünsüzle / yalnız ünlüyle başlayan ek alır: git-ti, gid-iyor; kitap-lar, kitab-ı. */
         const val HARD = 4; const val SOFT = 8; const val HARD2 = 16; const val SOFT2 = 32
-        /** Ünlüsü düşmüş gövde: başl-ıyor */
         const val YOR = 64
 
         const val VOWELS = "aeıioöuüâîû"
@@ -112,10 +102,8 @@ class Suffixes(dict: Dict) {
             arrayOf(),
             arcs(POSS to "Im In ImIz InIz", POSS3 to "I"),
         )
-        /** Tek başına bitemeyen durumlar: "gelmeyeceğ", "geldiğ". */
         fun complete(state: Int) = state != FUTS && state != DIG
         fun arcs(state: Int): Array<Arc> = STATES[state]
-        /** Geniş zaman: tek heceliler -ar (yapar), bu kısa liste ve çok heceliler -ır (alır, çalışır). */
         private val RISING = setOf("al", "bil", "bul", "dur", "gel", "gör", "kal", "ol", "öl", "san", "var", "ver", "vur")
         fun aorist(shape: String, stem: String): Boolean = when (shape) {
             "r" -> stem.last() in VOWELS

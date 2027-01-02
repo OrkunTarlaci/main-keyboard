@@ -17,7 +17,6 @@ import java.util.Locale
 class Emo(val text: String, val name: String, val variants: List<String>, val words: List<String>)
 class EmoGroup(val name: String, val list: List<Emo>)
 
-/** Unicode 18 emojilerinin tamamı, Türkçe ve İngilizce arama kelimeleriyle. */
 class EmojiData(private val app: App) {
     val groups: List<EmoGroup> by lazy {
         val out = ArrayList<EmoGroup>()
@@ -35,7 +34,6 @@ class EmojiData(private val app: App) {
     private val byText by lazy { HashMap<String, Emo>().apply { groups.forEach { g -> g.list.forEach { e -> put(e.text, e); e.variants.forEach { put(it, e) } } } } }
     fun of(text: String) = byText[text]
 
-    /** Telefonun yazı tipinde henüz olmayan yeni emojiler için paketle gelen Noto çizimleri. */
     private val extra by lazy { Typeface.createFromAsset(app.assets, "emoji.ttf") }
     private val probe = Paint()
     private val known = HashMap<String, Boolean>()
@@ -69,11 +67,9 @@ class EmojiData(private val app: App) {
     }
     fun forWord(word: String): String? = words[word]
 
-    // Seçilen ten rengi emoji başına hatırlanır.
     private val tones: MutableMap<String, String> by lazy { Prefs.tone.split(' ').filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }.toMutableMap() }
     fun favourite(e: Emo) = tones[e.text] ?: inTone(e, Prefs.toneAll) ?: e.text
 
-    /** Aynı şeklin renkleri: kalpler, daireler, kareler… Emojinin kendisi de listededir. */
     fun colours(e: String): List<String> = COLOURS.firstOrNull { e in it }.orEmpty()
     fun prefer(e: Emo, variant: String) {
         if (variant == e.text && Prefs.toneAll == 0) tones.remove(e.text) else tones[e.text] = variant
@@ -83,11 +79,9 @@ class EmojiData(private val app: App) {
     val recent get() = Prefs.recentEmoji.split(' ').filter { it.isNotEmpty() }
     fun used(e: String) { Prefs.recentEmoji = (listOf(e) + recent.filter { it != e }).take(40).joinToString(" ") }
 
-    /** Bütün el ve insan emojilerine uygulanan ten rengi; 0 sarı, 1-5 açıktan koyuya. Tek tek seçilenler sıfırlanır. */
     fun toneForAll(tone: Int) { Prefs.toneAll = tone; tones.clear(); Prefs.tone = "" }
 
     companion object {
-        /** [e] emojisinin bütün kişileri aynı tende olan çeşidi. */
         fun inTone(e: Emo, tone: Int): String? {
             if (tone !in 1..5) return null
             val want = 0x1F3FA + tone
@@ -108,7 +102,6 @@ class EmojiData(private val app: App) {
     }
 }
 
-/** Emoji birleştirme: hangi ikililerin hazır çizimi olduğunu bilir, çizimi Google'dan indirip saklar. */
 class Kitchen(private val app: App) {
     private val ids: List<String>
     private val dates: List<String>
@@ -151,7 +144,6 @@ class Kitchen(private val app: App) {
         return find(x, y) ?: find(y, x)
     }
 
-    /** [e] ile yapılabilen bütün birleşimler: önce bir önceki emojiyle, sonra kendisiyle, sonra yaygınlık sırasıyla. */
     fun all(e: String, before: String?): List<Mix> {
         val me = id(e) ?: return emptyList()
         val out = LinkedHashMap<String, Mix>()
@@ -172,7 +164,6 @@ class Kitchen(private val app: App) {
     fun cached(m: Mix): Bitmap? = memory[m.name]
     fun file(m: Mix) = File(folder, "${m.name}.png")
 
-    /** Arka planda çağrılır. */
     fun load(m: Mix): Bitmap? {
         memory[m.name]?.let { return it }
         val f = file(m)
@@ -197,7 +188,6 @@ class Kitchen(private val app: App) {
         if (all.size > 700) all.sortedBy { it.lastModified() }.take(200).forEach { it.delete() }
     }
 
-    /** WhatsApp çıkartması: 512x512, en çok 100 KB. */
     fun sticker(m: Mix): File? {
         val source = BitmapFactory.decodeFile(file(m).path) ?: return null
         val b = Bitmap.createScaledBitmap(source, 512, 512, true)

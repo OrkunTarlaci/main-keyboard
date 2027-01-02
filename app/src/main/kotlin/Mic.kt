@@ -16,12 +16,6 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Kısık arka plan sesini ayıklar. Ses iki ölçüye bakılarak geçer: yeterince yüksek mi ve az önce konuşan kişiden
- * çok daha kısık mı. Kapı açılınca son 400 ms de gönderilir, kelimenin başı kesilmez.
- * [deaf]: açılış tınısı sürerken kapıyı kapalı tutan parça sayısı; o arada söylenen de bekletilip gönderilir.
- * [limit]: kişiye göre ölçülmüş sınır (dBFS); 0 ise ölçülmemiştir ve sabit sınır kullanılır.
- */
 class Gate(private val strength: Int, private var deaf: Int = 0, limit: Int = 0, private val emit: (ShortArray) -> Unit) {
     private val floor = if (limit < 0 && strength > 0) limit + floatArrayOf(0f, -4f, 0f, 3f)[strength] else floatArrayOf(-200f, -46f, -34f, -27f)[strength]
     private val range = floatArrayOf(300f, 22f, 15f, 10f)[strength]
@@ -31,7 +25,6 @@ class Gate(private val strength: Int, private var deaf: Int = 0, limit: Int = 0,
     private var hang = 0
     val open get() = strength == 0 || hang > 0
 
-    /** 20 ms'lik parça; dönen değer ses düzeyi (dBFS). */
     fun push(frame: ShortArray): Float {
         val db = loudness(frame)
         if (strength == 0) { emit(frame); return db }
@@ -57,10 +50,6 @@ fun loudness(frame: ShortArray): Float {
     return (20 * log10(sqrt(sum / frame.size) / 32768 + 1e-6)).toFloat()
 }
 
-/**
- * Arka plan ile konuşanın arasına sınır koyar (dBFS). Ses arka plandan ayrılmıyorsa 0.
- * İkisinin de yüksek anlarına bakılır: arka planın en yükseğinin üstünde, konuşmanın gövdesinin altında kalmalı.
- */
 fun voiceLimit(background: List<Float>, speech: List<Float>): Int {
     if (background.size < 50 || speech.size < 50) return 0
     val low = background.sorted()[background.size * 98 / 100]
@@ -69,7 +58,6 @@ fun voiceLimit(background: List<Float>, speech: List<Float>): Int {
     return (low + min((voice - low) * .4f, 6f)).coerceAtLeast(voice - 14f).toInt()
 }
 
-/** Kısa süre dinleyip 20 ms'lik parçaların ses düzeyini verir; ses hiçbir yere yazılmaz. Arka planda çağrılmalı. */
 @SuppressLint("MissingPermission")
 fun listenLevels(ms: Int): List<Float> = runCatching {
     val frame = ShortArray(Mic.FRAME)
@@ -83,12 +71,10 @@ fun listenLevels(ms: Int): List<Float> = runCatching {
     levels.drop(5)
 }.onFailure { Log.w(TAG, "Ses ölçülemedi", it) }.getOrDefault(emptyList())
 
-/** Mikrofonu klavye dinler, ayıklanmış sesi tanıyıcıya boru hattıyla verir. */
 class Mic(strength: Int, chime: Boolean, private val level: (Float) -> Unit, private val silent: () -> Unit) {
     private val pipe = ParcelFileDescriptor.createPipe()
     val source: ParcelFileDescriptor get() = pipe[0]
     @Volatile private var running = true
-    /** Kapının son açıldığı an; gecikme ölçümü için. */
     @Volatile var spokeAt = 0L
         private set
     private val out = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
@@ -140,7 +126,6 @@ class Mic(strength: Int, chime: Boolean, private val level: (Float) -> Unit, pri
     companion object { const val RATE = 16_000; const val FRAME = RATE / 50 }
 }
 
-/** Mikrofon açılış tınısı; düzeyi ayarlardan gelir, 0 ise hiç çalmaz. */
 object Chime {
     fun play(volume: Int) {
         if (volume <= 0) return

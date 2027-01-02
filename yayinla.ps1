@@ -1,5 +1,4 @@
-﻿# Testleri çalıştırır, imzalı APK'yı derler ve GitHub sürümü olarak yayınlar.
-param([string]$Notlar = "")
+﻿param([string]$Notlar = "")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 if (-not $env:JAVA_HOME) { $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr" }

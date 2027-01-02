@@ -6,7 +6,6 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// İmza anahtarı depoda durmaz; yolu ~/.android/sade-release.properties içinden okunur.
 val signingFile = File(System.getProperty("user.home"), ".android/sade-release.properties")
 val signing = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use(::load) }
 
@@ -38,7 +37,6 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
-            // Çeviri kitaplığının öteki işlemciler için olan kopyaları pakete girmesin.
             ndk { abiFilters += "arm64-v8a" }
         }
         debug {
@@ -50,7 +48,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    // Sözlükler belleğe kopyalanmadan, doğrudan APK içinden okunur.
     androidResources { noCompress += listOf("bin") }
     buildFeatures {
         compose = true

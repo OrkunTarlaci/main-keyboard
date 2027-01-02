@@ -11,10 +11,8 @@ import java.util.zip.ZipInputStream
 import kotlin.math.ln
 import kotlin.math.min
 
-/** Şeritte gösterilecekler. [fix]: boşluğa basınca yazılanın yerine geçecek kelime. */
 class Hints(val words: List<String>, val fix: String? = null, val emoji: String? = null)
 
-/** Kullanıcının kendi kelimeleri. Yalnız telefonda durur, hiçbir yere gönderilmez. */
 class UserWords(private val file: File?) {
     private val words = HashMap<String, Int>()
     private val pairs = HashMap<String, HashMap<String, Int>>()
@@ -45,7 +43,6 @@ class UserWords(private val file: File?) {
         words[word] = (words[word] ?: 0) + times
         if (previous != null) pairs.getOrPut(previous) { HashMap() }.let { it[word] = (it[word] ?: 0) + times }
         dirty = true
-        // Yer sınırı: en az kullanılanlar unutulur.
         if (words.size > 12_000) words.entries.sortedBy { it.value }.take(2_000).forEach { words.remove(it.key) }
         if (pairs.size > 12_000) pairs.entries.sortedBy { it.value.values.sum() }.take(2_000).map { it.key }.forEach(pairs::remove)
     }
@@ -77,7 +74,6 @@ class UserWords(private val file: File?) {
     }
 }
 
-/** Bir dilin öneri motoru: hazır sözlük + kullanıcının kelimeleri. */
 class Engine(val code: String, private val dict: Dict?, val user: UserWords, private val seeds: Map<String, List<String>> = emptyMap()) {
     private val suffixes = if (code == "tr" && dict != null) Suffixes(dict) else null
     private val extra: Map<String, Int> = if (code == "tr") ROUGH_TR else emptyMap()
@@ -129,7 +125,6 @@ class Engine(val code: String, private val dict: Dict?, val user: UserWords, pri
             capital || m.proper -> lang.upper(m.word.take(1)) + m.word.drop(1)
             else -> show(m.word, lang)
         }
-        // Yanlış da iki kez yazılınca öğrenilir; uzun kelimede çok benzeyen doğrusu varsa bu ona engel olmasın.
         val rival = word.length > 6 && user.count(word) in 2 until SURE && (dict?.frequency(word) ?: 0) == 0 && word !in extra &&
             matches.any { it.word != word && !it.complete && user.count(it.word) <= user.count(word) + 1 && it.cost <= 1.3f }
         if (rival) matches.removeAll { it.word == word }
@@ -139,13 +134,10 @@ class Engine(val code: String, private val dict: Dict?, val user: UserWords, pri
         var fix: String? = user.shortcuts[word]
         if (fix == null && !exact && top != null && top.score > matches[0].score - 3.5f && word.length > 1 && same?.cost != 0f && !wellFormed(word)) {
             val allowed = when { word.length <= 3 -> .75f; word.length <= 5 -> 1.1f; else -> maxOf(1.7f, .16f * word.length) }
-            // Düzeltme ancak kelime yeterince sık ve benziyorsa kendiliğinden yapılır.
-            // Uzun kelimede benzerlik tek başına yeterli kanıttır: seyrek diye geri durulmaz.
             val common = top.score > 1.2f - top.cost || word.length > 6 && top.cost <= .16f * word.length
             if (top.cost <= allowed && common) fix = dress(top)
         }
         if (fix == null && exact && same != null && dress(same) != typed && !shout) fix = dress(same).takeIf { dict?.proper(word) == true && typed == word && !ambiguous(word) }
-        // "ıstanbul" gibi sözlüğe sızmış harfsiz yazımlar: çok daha sık olan doğru yazım seçilir.
         if (fix == null && exact && word.length > 4 && user.count(word) < 2) {
             val mine = dict?.frequency(word) ?: 0
             matches.firstOrNull { it.word != word && it.cost <= .45f && it.word.length == word.length && (dict?.frequency(it.word) ?: 0) > mine + 27 && it.word.map(KeyMap::plain) == word.map(KeyMap::plain) }?.let { fix = dress(it) }
@@ -153,7 +145,6 @@ class Engine(val code: String, private val dict: Dict?, val user: UserWords, pri
         val out = LinkedHashSet<String>()
         out += typed
         if (fix != null) out += fix
-        // Bitmiş bir kelimenin en güçlü devamı da görünür: "nintendo" → "nintendo switch"
         val follow = if (exact && word.length > 3 && (fix == null || lang.lower(fix) == word)) next(word).firstOrNull()?.takeIf { user.pairCount(word, it) >= 2 || seeds[word] != null || dict?.proper(word) == true } else null
         if (follow != null) out += "${fix ?: typed} ${show(follow, lang)}"
         matches.forEach { if (out.size < 4) out += dress(it) }
@@ -162,7 +153,6 @@ class Engine(val code: String, private val dict: Dict?, val user: UserWords, pri
 
     private fun ambiguous(word: String) = word.length <= 3
 
-    /** Türkçe ekler sözlüğe sığmaz: bilinen gövde + ek ise yazılana dokunulmaz. */
     private fun wellFormed(word: String): Boolean {
         if (code != "tr") return false
         for (cut in word.length - 1 downTo 3) if (((dict?.frequency(word.substring(0, cut)) ?: 0) > 25 || word.substring(0, cut) in extra) && SUFFIX.matches(word.substring(cut))) return true
@@ -188,9 +178,7 @@ class Engine(val code: String, private val dict: Dict?, val user: UserWords, pri
     }
 
     companion object {
-        /** Bu kadar yazılan ya da düzeltmesi geri alınan kelime artık kullanıcınındır. */
         const val SURE = 5
-        /** Hazır sözlükte olmayan ya da çok geride kalan küfürler; sansürlenmez, başka kelimeye çevrilmez. */
         private val ROUGH_TR = ("sik siki sikik sikiş sikişmek sikko sikim sikimde sikime sikimin sikeyim sikerim sikerler siker sikti siktim siktir siktirgit siktiğimin " +
             "hassiktir amk aq mk oç amına amınakoyim amınakoyayım amcık amcıklar orospu orospuluk orospuçocuğu piç piçlik göt götü götveren götlek yarrak yarrağı yarrağım yarak dalyarak " +
             "taşak taşağı taşaklı kaltak pezevenk ibne ibnelik gavat kahpe kahpelik puşt bok boktan boku sıçtı sıçtım sıçayım sıçmak osur osurmak osuruk ulan lan ananı ananın " +
@@ -202,7 +190,6 @@ class Engine(val code: String, private val dict: Dict?, val user: UserWords, pri
     }
 }
 
-/** Dil motorlarını gerektikçe yükler; en çok üçü bellekte durur. */
 class Brain(private val app: App) {
     private val engines = object : LinkedHashMap<String, Engine>(4, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Engine>) = (size > 3).also { if (it) eldest.value.user.save() }
@@ -222,14 +209,12 @@ class Brain(private val app: App) {
 
     @Synchronized fun ready(code: String): Engine? = engines[code]
     @Synchronized fun save() = engines.values.forEach { it.user.save() }
-    /** Kilit açılınca ya da dışarıdan kelime gelince motorlar yeniden kurulur. */
     @Synchronized fun reload() { engines.values.forEach { it.user.save() }; engines.clear() }
 
     private fun load(code: String): Readings = readings?.takeIf { it.first == code }?.second ?: Readings(map(code)).also { readings = code to it; pinyin = null; japanese = null }
     @Synchronized fun pinyin(): Pinyin { val r = load("zh"); return pinyin ?: Pinyin(r).also { pinyin = it } }
     @Synchronized fun japanese(): Japanese { val r = load("ja"); return japanese ?: Japanese(r).also { japanese = it } }
 
-    /** Gboard'un "Kişisel sözlük" dışa aktarması (PersonalDictionary.zip) ya da içindeki dictionary.txt. */
     fun importDictionary(input: InputStream, zip: Boolean): Int {
         var n = 0
         fun read(text: String) = text.lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
@@ -255,7 +240,6 @@ class Brain(private val app: App) {
         return n
     }
 
-    /** Android'in ortak kullanıcı sözlüğü; seçili klavye okuyabilir. */
     fun importSystem(): Int {
         var n = 0
         runCatching {
@@ -274,7 +258,6 @@ class Brain(private val app: App) {
         return n
     }
 
-    /** Sohbet dökümündeki kişiler (WhatsApp "Sohbeti dışa aktar"); sohbet değilse boş döner. */
     fun senders(text: String): List<String> = CHAT.findAll(text).map { it.groupValues[1].trim() }.groupingBy { it }.eachCount().filter { it.value > 2 }.entries.sortedByDescending { it.value }.map { it.key }
 
     fun learnFrom(text: String, sender: String?): Int {

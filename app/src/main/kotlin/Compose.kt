@@ -4,10 +4,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.text.Normalizer
 
-/** Seçilebilen bir karşılık; [used] yazılanın kaçının kullanıldığı. */
 class Option(val text: String, val used: Int)
 
-/** `araclar/veri.py` ile üretilen okunuş sözlüğü (Çince pinyin, Japonca kana). Bellek kopyası tutmaz. */
 class Readings(source: ByteBuffer) {
     private val b = source.duplicate().order(ByteOrder.LITTLE_ENDIAN)
     val keys = b.getInt(4)
@@ -31,7 +29,6 @@ class Readings(source: ByteBuffer) {
     fun list(i: Int) = b.getInt(listAt + 4 * i) until b.getInt(listAt + 4 * i + 4)
     fun cheapest(i: Int) = cost(b.getInt(listAt + 4 * i))
 
-    /** [k] ya da ondan sonra gelen ilk anahtar. */
     fun lower(k: String): Int {
         var lo = 0
         var hi = keys
@@ -62,7 +59,6 @@ class Readings(source: ByteBuffer) {
         return sb.toString()
     }
 
-    /** Yalnız baş harfleri [s] olan anahtarlar (nh → 你好). */
     fun byInitials(s: String, max: Int = 3000): List<Int> {
         var lo = 0
         var hi = sorted
@@ -80,11 +76,9 @@ class Readings(source: ByteBuffer) {
     }
 }
 
-/** Latin harfli pinyin yazımından Çince karşılıklar. */
 class Pinyin(private val dict: Readings) {
     private val syllables: Set<String> = HashSet<String>().apply {
         var i = 0
-        // Heceler: içinde ' geçmeyen anahtarlar. Aynı heceyle başlayan öbek atlanır.
         while (i < dict.keys) {
             val s = dict.key(i).substringBefore('\'')
             add(s)
@@ -132,7 +126,6 @@ class Pinyin(private val dict: Readings) {
         fun add(text: String, used: Int) { if (text.isNotEmpty()) out.putIfAbsent(text, used) }
         if (back[n] != null) add(sentence(n), n)
         edges[0].filter { it.to == n }.flatMap { dict.list(it.key).toList() }.sortedBy { dict.cost(it) }.take(60).forEach { add(dict.word(it), n) }
-        // Son hece yarım: "nih" → 你好
         if (back[n] == null) {
             val at = (n - 1 downTo 0).firstOrNull { cost[it] < Int.MAX_VALUE / 2 && (it == 0 || back[it] != null) && syllables.any { s -> s.startsWith(raw.substring(it)) } }
             if (at != null) {
@@ -166,7 +159,6 @@ class Pinyin(private val dict: Readings) {
         return found.sortedBy { dict.cheapest(it) }.take(if (single) 1 else 10).map { dict.word(dict.list(it).first) }
     }
 
-    /** En az heceli bölme; ekranda "ni hao" diye gösterilir. */
     fun segments(raw: String): List<String> {
         val n = raw.length
         val from = IntArray(n + 1) { -1 }
@@ -186,7 +178,6 @@ class Pinyin(private val dict: Readings) {
     }
 }
 
-/** Romaji → kana → kanji. */
 class Japanese(private val dict: Readings) {
     fun options(kana: String): List<Option> {
         val n = kana.length
@@ -238,7 +229,6 @@ class Japanese(private val dict: Readings) {
             put("xtu", "っ"); put("ltu", "っ"); put("xtsu", "っ"); put("xya", "ゃ"); put("xyu", "ゅ"); put("xyo", "ょ"); put("-", "ー")
         }
 
-        /** Sondaki latin harfleri kanaya çevirir: "kyo" → "きょ", "shinb" → "しんb". */
         fun type(text: String): String {
             val at = text.indexOfLast { it > '\u007f' } + 1
             var tail = text.substring(at)
@@ -259,7 +249,6 @@ class Japanese(private val dict: Readings) {
     }
 }
 
-/** Tek tek yazılan Korece harfleri hecelere birleştirir. */
 object Hangul {
     private const val L = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
     private const val V = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
@@ -283,7 +272,6 @@ object Hangul {
             i += 2
             if (i < jamo.length) joined["$v${jamo[i]}"]?.takeIf(::vowel)?.let { v = it; i++ }
             var t = 0
-            // Sessiz harf, ardından sesli gelmiyorsa hecenin sonuna eklenir.
             if (i < jamo.length && T.indexOf(jamo[i]) > 0 && !vowel(jamo[i]) && !(i + 1 < jamo.length && vowel(jamo[i + 1]))) {
                 t = T.indexOf(jamo[i])
                 i++
@@ -298,7 +286,6 @@ object Hangul {
     }
 }
 
-/** Vietnamca Telex: "tieengs" → "tiếng". */
 object Telex {
     private const val TONES = "sfrxj"
     private val marks = charArrayOf('\u0301', '\u0300', '\u0309', '\u0303', '\u0323')

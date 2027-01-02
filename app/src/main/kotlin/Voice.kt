@@ -20,10 +20,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 
-/**
- * Sesle yazma. Gecikmeyi düşüren üç şey: tanıyıcı klavye açılırken önceden bağlanır, konuşma telefonda çözülür
- * ve kelimeler cümle bitmeden, tanındıkça yazıya geçer.
- */
 class Voice(private val context: Context, private val out: Out) {
     interface Out {
         fun onVoiceText(text: String, final: Boolean)
@@ -40,7 +36,6 @@ class Voice(private val context: Context, private val out: Out) {
     private var retries = 0
     private var heard = false
     private var mic: Mic? = null
-    /** Tanıyıcı sesi bizden almayı reddederse mikrofonu kendisi açar. */
     private var ours = Build.VERSION.SDK_INT >= 33
     private val main = Handler(Looper.getMainLooper())
 
@@ -53,7 +48,6 @@ class Voice(private val context: Context, private val out: Out) {
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, Prefs.voiceOffline)
-        // Varsayılanı açıktır ve küfürleri yıldızlar; söylenen olduğu gibi yazılsın.
         if (Build.VERSION.SDK_INT >= 33) putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, false)
         val m = mic
         if (m != null && Build.VERSION.SDK_INT >= 33) {
@@ -65,7 +59,6 @@ class Voice(private val context: Context, private val out: Out) {
             if (Prefs.voicePunctuation) putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_LATENCY)
             return@apply
         }
-        // Kısa duraksamada oturum kapanmasın: konuşma parça parça ama kesintisiz yazılır.
         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 6000)
         putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
         if (Prefs.voicePunctuation) putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_LATENCY)
@@ -87,7 +80,6 @@ class Voice(private val context: Context, private val out: Out) {
         return r
     }
 
-    /** Mikrofona basılmadan önce tanıyıcıyı ayağa kaldırır; dinleme başlatmaz. */
     fun warm(tag: String) {
         if (!Prefs.voice || !allowed || on || Build.VERSION.SDK_INT < 33) return
         val r = create() ?: return
@@ -141,7 +133,6 @@ class Voice(private val context: Context, private val out: Out) {
         runCatching { r.startListening(intent(tag)) }.onFailure { Log.w(TAG, "Dinleme başlamadı", it); stop("Dinleme başlatılamadı") }
     }
 
-    /** Süren cümleyi bırakıp yeniden dinler. Tanıyıcı baştan kurulur ki eski cümlenin geciken sonucu gelmesin. */
     fun again() {
         if (!on) return
         listener = null
@@ -206,7 +197,6 @@ class Voice(private val context: Context, private val out: Out) {
                 return
             }
             when (error) {
-                // Sessizlik: iki kez daha dinler, sonra mikrofonu kapatır.
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (retries++ < 2) recognizer?.let(::listen) else stop()
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> if (retries++ < 2) {
                     recognizer?.destroy(); recognizer = null
@@ -222,7 +212,6 @@ class Voice(private val context: Context, private val out: Out) {
     }
 }
 
-/** Klavye hizmeti izin soramadığı için mikrofon iznini bu saydam ekran sorar. */
 class MicActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

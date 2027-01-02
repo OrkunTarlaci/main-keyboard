@@ -32,7 +32,6 @@ import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 
-/** Çeviri telefonda yapılır; internet yalnız dil modelini ilk kez indirirken kullanılır. */
 class Translating(private val app: App) {
     private var translator: Translator? = null
     private var pair = ""
@@ -40,7 +39,6 @@ class Translating(private val app: App) {
     private var wanted: String? = null
     private var busy = false
     var onText: (String) -> Unit = {}
-    /** Durum yazısı; ikinci değer doğruysa dokununca mobil veriyle iner. */
     var onStatus: (String?, Boolean) -> Unit = { _, _ -> }
 
     private fun start() { if (!started) { started = true; runCatching { MlKit.initialize(app) } } }
@@ -111,7 +109,6 @@ class Translating(private val app: App) {
 private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 fun App.mainExecutorPost(r: Runnable, delay: Long) = mainHandler.postDelayed(r, delay)
 
-/** Klavyenin kendi içindeki yazı alanı (çeviri, emoji arama). Odak almaz; tuşlar doğrudan buna bağlanır. */
 @SuppressLint("ViewConstructor", "AppCompatCustomView")
 class InnerField(context: Context, private val palette: Palette, hintText: String, private val ime: Ime) : EditText(context) {
     val editor = EditorInfo()
@@ -169,7 +166,6 @@ class InnerField(context: Context, private val palette: Palette, hintText: Strin
     }
 }
 
-/** Çeviri çubuğu: iki dil ve yazı alanı. Hangi dile dokunulursa klavye o dile geçer, çeviri ötekine yapılır. */
 @SuppressLint("ViewConstructor")
 class TranslateBar(context: Context, private val ime: Ime, private val palette: Palette) : LinearLayout(context) {
     private val app = context.app
@@ -184,7 +180,6 @@ class TranslateBar(context: Context, private val ime: Ime, private val palette: 
     private val room = px(if (googleTranslate(context) != null) 84f else 44f)
     private var a = Prefs.from
     private var b = Prefs.to
-    /** Yazılan taraf: 0 sol dil, 1 sağ dil. */
     private var side = 0
     private var anyNetwork = false
     val typing get() = if (side == 0) a else b
@@ -253,7 +248,6 @@ class TranslateBar(context: Context, private val ime: Ime, private val palette: 
         status.visibility = GONE
     }
 
-    /** Bu taraftan yazılacak: klavye düzeni, sözlüğü ve sesle yazma o dile geçer. */
     fun activate(i: Int) {
         ime.typing.settle()
         ime.translateDone()
@@ -272,7 +266,6 @@ class TranslateBar(context: Context, private val ime: Ime, private val palette: 
         if (code == other) { val t = a; a = b; b = t } else if (i == 0) a = code else b = code
         store()
         if (code == other || i == side) return activate(i)
-        // Yalnız hedef dil değişti: yazılan metin durur, yeni dile yeniden çevrilir.
         ime.typing.settle()
         anyNetwork = false
         refresh()
@@ -286,11 +279,9 @@ class TranslateBar(context: Context, private val ime: Ime, private val palette: 
     }
 }
 
-/** Telefondaki Google Çeviri uygulamasının metin alan ekranı; kurulu değilse null. */
 fun googleTranslate(context: Context): Intent? = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").setPackage("com.google.android.apps.translate")
     .takeIf { it.resolveActivity(context.packageManager) != null }
 
-/** Metni Google Çeviri uygulamasına verir, oradan dönen çeviriyi klavyeye bırakır. */
 class TranslateActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

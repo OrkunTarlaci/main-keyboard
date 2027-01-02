@@ -1,9 +1,3 @@
-"""Sıklık listelerinden ve metinlerden sözlük dosyaları üretir: app/src/main/assets/dict/<dil>.bin
-
-Biçim (küçük uçlu):
-  'MKD1' | N:i32 | M:i32 | T:i32 | chars:u16[N] | first:i32[N+1] | freq:u8[N] | w1:i32[M] | start:i32[M+1] | next:i32[T]
-Düğümler genişlik öncelikli sıradadır: i'nin çocukları first[i]..first[i+1]. freq: 0 kelime değil, 1..127 sıklık, +128 büyük harfle yazılır.
-"""
 import collections, gzip, io, math, multiprocessing as mp, re, struct, sys, unicodedata, pathlib, bz2, array
 V = pathlib.Path(sys.argv[1]); OUT = pathlib.Path(__file__).resolve().parent.parent / "app/src/main/assets/dict"
 
@@ -23,7 +17,6 @@ def temiz(w, l, d):
     return not re.search(r"(.)\1\1", w)
 
 def yaz(ad, kelimeler, ikili):
-    """kelimeler: [(kelime, 1..127, büyük mü)], ikili: {kelime: [sonraki,...]}"""
     kok = {}
     son = {}
     for w, f, b in kelimeler:
@@ -94,7 +87,6 @@ def topla(l, kaynak, havuz):
     def isle(sonuc):
         nonlocal C
         t, b, c = sonuc.get(); T.update(t); B.update(b); C.update(c)
-        # Bellek sınırı: seyrek ikililer ara ara atılır.
         if len(C) > 5_000_000: C = collections.Counter({k: v for k, v in C.items() if v > 2})
     bekleyen = collections.deque()
     for p in parcalar(kaynak):
@@ -114,7 +106,6 @@ def buyukdil(l, adet, havuz):
         t = topla(l, tatoeba(), havuz)
         for a, b in zip(konus, t): a.update(b)
     kt, yt = sum(konus[0].values()), max(1, sum(yazi[0].values()))
-    # Günlük dil ağır basar, vikipedi özel adları ve güncel kelimeleri getirir.
     puanlar = {}
     for w in set(konus[0]) | set(yazi[0]):
         a, b = konus[0][w], yazi[0][w]
@@ -125,7 +116,6 @@ def buyukdil(l, adet, havuz):
         for w in puanlar: grup[w.translate(dus)].append(w)
         for g in grup.values():
             ust = max(g, key=puanlar.get)
-            # "degil", "cok" gibi Türkçe harfsiz yazımlar sözlüğe girmesin
             for w in g:
                 if puanlar[w] < puanlar[ust] / 6 and any(p != q and p in "çğıöşü" for p, q in zip(ust, w)): atilan.append(w)
         for w in atilan: del puanlar[w]
@@ -139,7 +129,6 @@ def buyukdil(l, adet, havuz):
             if c >= 3 and x in icinde and y in icinde: aday[x][y] += c / tot * 1e9
     ikili = {}
     for x, c in aday.items():
-        # yalnız çok sık değil, bu kelimeden sonra beklenenden de sık gelenler öne geçer
         s = sum(c.values()); skor = {y: v / s * math.log(2 + (v / s) / (puanlar[y] + 1e-7)) for y, v in c.items()}
         ikili[x] = [y for y, _ in sorted(skor.items(), key=lambda q: -q[1])[:8]]
     yaz(l, [(w, p(puanlar[w]), buyuk(w)) for w in sec], ikili)
@@ -152,9 +141,7 @@ def kucukdil(l, adet):
     if y.exists():
         for s in open(y, encoding="utf8"):
             q = s.split()
-            # İzlandaca listenin bir bölümü yanlış karakter kümesiyle (latin-4) çözülmüş; geri çevrilir.
             if l == "is" and len(q) == 2 and re.search("[đūķũ]", q[0]): q[0] = q[0].encode("iso8859-4", "ignore").decode("latin-1")
-            # Eski kodlamalardan kalan harfler ve listeye karışmış komşu dil kelimeleri.
             if len(q) == 2 and l in ES: q[0] = q[0].translate(ES[l])
             if l == "uk" and re.search("[ыэёъ]", q[0].lower()): continue
             if len(q) == 2: w = low(q[0], l).replace("’", "'"); c[w] = c.get(w, 0) + int(q[1])

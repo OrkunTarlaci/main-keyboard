@@ -39,7 +39,6 @@ import androidx.autofill.inline.common.ViewStyle
 import androidx.autofill.inline.v1.InlineSuggestionUi
 import androidx.core.content.FileProvider
 
-/** Klavye hizmeti: Android'in yazı alanı ile görünümleri birbirine bağlar. */
 class Ime : InputMethodService(), KeyHost, Voice.Out {
     val app get() = applicationContext as App
     val handler = Handler(Looper.getMainLooper())
@@ -77,8 +76,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
     private var bottom = 0
     private var look = ""
     private lateinit var voice: Voice
-
-    // ------------------------------------------------------------ Yaşam döngüsü
 
     override fun onCreate() {
         super.onCreate()
@@ -174,7 +171,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         return px(row * if (rows <= 4) 4f else 4.6f)
     }
 
-    /** Tuş yüksekliği değişti (yeniden boyutlandırma ya da fazladan satır). */
     fun resized() {
         val h = bodyHeight()
         if (body.layoutParams.height != h) { body.layoutParams.height = h; body.requestLayout() }
@@ -233,7 +229,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        // Aynı alan yeniden başlarsa sistem öneriyi tekrar yollamaz; yalnız uygulama değişince silinir.
         if (attribute.packageName != info.packageName) autofill = emptyList()
         info = attribute
         if (!restarting) typing.reset()
@@ -249,7 +244,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         suggesting = Prefs.suggestions && suggests(field, flags)
         typing.reset()
         if (Prefs.language !in Prefs.languageList) Prefs.language = Prefs.languageList.firstOrNull() ?: "tr"
-        // Çeviri gibi uygulamalar alanın dilini bildirir; elle başka dil seçilmişse bildirilen dil değişene dek o kalır.
         val told = editor.hintLocales?.let { l -> (0 until l.size()).firstNotNullOfOrNull { app.layouts.code(l[it]) } }
         if (told != asked || editor.packageName != askedBy) { asked = told; askedBy = editor.packageName; askedOff = false }
         if (translate == null) lang = app.layouts[own]
@@ -301,7 +295,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
 
     private val opened get() = search != null || full != null || body.childCount > 1 || translate != null
 
-    /** Geri: önce açık kart, arama, panel ya da çeviri kapanır; hiçbiri yoksa klavye iner. */
     private fun stepBack(): Boolean {
         when {
             full?.close() == true -> {}
@@ -313,7 +306,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         return true
     }
 
-    // Android 13'ten beri geri hareketi tuş olarak gelmez; açık panel varken biz karşılarız.
     private var backOn = false
     private val back by lazy { android.window.OnBackInvokedCallback { stepBack() } }
     private fun watchBack(want: Boolean) {
@@ -327,21 +319,16 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
     private var asked: String? = null
     private var askedBy: String? = null
     private var askedOff = false
-    /** Çeviri çubuğu kapalıyken geçerli dil. */
     private val own get() = asked?.takeIf { !askedOff } ?: Prefs.language
 
-    /** Adres çubuğunda da öneri çıkar; orada kelime kendiliğinden düzeltilmez. */
     private fun suggests(f: Field, type: Int) = f == Field.URL || f == Field.TEXT && type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
     val correcting get() = inner != null || field != Field.URL
-
-    // ------------------------------------------------------------ Bağlantı
 
     private val inner: InnerField? get() = search?.field ?: translate?.field
     fun connection(): InputConnection? = inner?.connection ?: currentInputConnection
     fun keyMap() = board.keyMap
     fun edited() {}
 
-    /** İç alandayken Enter: çeviride sonucu gönderir, aramada bir şey yapmaz. */
     fun enterInside(): Boolean {
         if (search != null) return true
         val bar = translate ?: return false
@@ -376,8 +363,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         toast("\"$word\" öğrenilenlerden silindi")
         strip.show(null)
     }
-
-    // ------------------------------------------------------------ Tuşlar
 
     private fun layoutKeys() {
         val f = if (inner != null) Field.TEXT else field
@@ -445,7 +430,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
     private var cursorAt = 0
     private var cursorTime = 0L
 
-    /** Boşlukta kaydırma: imleç parmakla birlikte harf harf gider, metnin dışına taşmaz. */
     override fun onCursor(steps: Int) {
         val now = SystemClock.uptimeMillis()
         val c = connection() ?: return
@@ -468,11 +452,9 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
     override fun onGlide(points: List<FloatArray>) = typing.glide(points)
     override fun onGliding(points: List<FloatArray>) = typing.gliding(points)
 
-    /** Harf yazıldı: tek seferlik büyük harf kapanır. */
     fun consumeShift() { if (board.shift == 1) { board.shift = 0; shiftByHand = false } }
     fun takeShift(): Int = board.shift.also { consumeShift() }
 
-    /** Cümle başındaysa büyük harfe geçer. */
     fun updateShift() {
         if (!::board.isInitialized || board.shift == 2 || !lang.hasCase || shiftByHand && board.shift == 1) return
         val type = if (inner != null) (if (search != null) 0 else inner!!.editor.inputType) else info.inputType
@@ -497,8 +479,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         app.worker.execute { app.brain.engine(code); if (code == "zh") app.brain.pinyin() else if (code == "ja") app.brain.japanese() }
         voice.warm(lang.tag)
     }
-
-    // ------------------------------------------------------------ Paneller
 
     fun toggleTools() { if (tools || body.childCount > 1) closePanel() else panel(ToolsPanel(this, this, palette)).also { tools = true; strip.tools(true) } }
 
@@ -575,8 +555,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         }, { closePanel() }) { p -> closePanel(); useLanguage(p.code, true) })
     }
 
-    // ------------------------------------------------------------ Çeviri
-
     private fun openTranslate() {
         closePanel()
         if (translate != null) return closeTranslate()
@@ -605,7 +583,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
 
     private var lastTranslated = ""
 
-    /** Google Çeviri uygulaması açılır; vazgeçilirse klavyenin kendi çevirisi yerinde kalır. */
     fun askGoogle(text: String, from: String, to: String) {
         if (text.isBlank()) return
         app.fromGoogle = lastTranslated.ifEmpty { null }
@@ -622,8 +599,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         }
     }
 
-    // ------------------------------------------------------------ Ses
-
     fun toggleVoice() {
         if (voice.on) return onPress()
         if (field == Field.PASSWORD && inner == null) return toast("Parola alanında sesle yazma kapalı")
@@ -633,7 +608,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         voice.start(lang.tag)
     }
     override fun onVoiceText(text: String, final: Boolean) = typing.speech(text, final)
-    /** Sesle yazılan mesaj gönderildi: o cümlenin kalanı atılır, sıradaki söz için dinleme baştan başlar. */
     fun speechSent() {
         typing.speechDrop()
         voice.again()
@@ -644,8 +618,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
         strip.voice(on, message)
         if (!on) if (message == null) strip.show(null) else handler.postDelayed({ if (!voice.on) strip.show(null) }, 2500)
     }
-
-    // ------------------------------------------------------------ Birleşik emoji
 
     fun sendMix(m: Kitchen.Mix) {
         onPress()
@@ -668,8 +640,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
             }
         }
     }
-
-    // ------------------------------------------------------------ Bitwarden ve diğer otomatik doldurma hizmetleri
 
     var autofill: List<View> = emptyList()
         private set
@@ -713,7 +683,6 @@ class Ime : InputMethodService(), KeyHost, Voice.Out {
 fun Context.keyboardEnabled() = getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == packageName }
 fun Context.keyboardChosen() = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
 
-/** İmlecin [steps] harf sonraki yeri; emoji gibi birleşik işaretler tek harf sayılır. */
 fun moveCursor(text: CharSequence, from: Int, steps: Int): Int {
     val b = java.text.BreakIterator.getCharacterInstance()
     b.setText(text.toString())

@@ -105,7 +105,6 @@ private fun Root() {
         context.app.updater.checkIfDue()
         onPauseOrDispose {}
     }
-    // Klavye seçme penceresi ekranı durdurmaz; seçim ayrıca izlenir.
     LaunchedEffect(enabled, chosen) { while (!chosen) { kotlinx.coroutines.delay(700); enabled = context.keyboardEnabled(); chosen = context.keyboardChosen() } }
     BackHandler(page != null) { stack = stack.dropLast(1) }
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
@@ -153,8 +152,6 @@ private fun LazyListScope.home(context: Context, enabled: Boolean, chosen: Boole
         Box(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 24.dp), Alignment.Center) { Text("Orkun Tarlacı tarafından geliştirildi", color = Soft, size = 13f) }
     }
 }
-
-// ------------------------------------------------------------ Yapı taşları
 
 private class GroupScope { val rows = ArrayList<@Composable () -> Unit>() }
 
@@ -224,8 +221,6 @@ private fun Note(text: String) = Text(text, Modifier.padding(start = 24.dp, end 
 
 @Composable
 private fun Small(icon: String, name: String, click: () -> Unit) = Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = click), Alignment.Center) { Glyph(icon, 21.dp, Soft, name) }
-
-// ------------------------------------------------------------ Sayfalar
 
 @Composable
 private fun Content(page: Page, go: (Page) -> Unit, back: () -> Unit) {

@@ -23,7 +23,6 @@ import android.webkit.WebView
 import android.widget.RemoteViews
 import androidx.autofill.inline.v1.InlineSuggestionUi
 
-/** Yalnız deneme derlemesinde: parola yöneticisi önerilerini gerçek kasa olmadan sınar. */
 class FakeVault : AutofillService() {
     @SuppressLint("RestrictedApi")
     override fun onFillRequest(request: FillRequest, cancel: CancellationSignal, callback: FillCallback) {
@@ -64,7 +63,6 @@ class LoginActivity : Activity() {
     }
 }
 
-/** Çeviri uygulaması gibi davranır: düğme alanın dilini değiştirip klavyeye bildirir. */
 class HintActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -73,7 +71,6 @@ class HintActivity : Activity() {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(40, 200, 40, 0)
             addView(field)
-            // Mesaj uygulaması gibi: klavyeden gelen resmi gösterir.
             val picture = android.widget.ImageView(context)
             field.setOnReceiveContentListener(arrayOf("image/*")) { _, got ->
                 got.clip.getItemAt(0).uri?.let { picture.setImageURI(it); null } ?: got

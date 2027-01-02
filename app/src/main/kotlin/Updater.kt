@@ -46,14 +46,12 @@ sealed interface UpdateState {
     data class Failed(val message: String) : UpdateState
 }
 
-/** GitHub Releases'taki son sürümü bulur, indirir, doğrular ve Android'in kurulum ekranına verir. */
 class Updater(private val app: App) {
     private val state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val flow = state.asStateFlow()
     private val prefs = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val busy get() = state.value.let { it is UpdateState.Checking || it is UpdateState.Downloading }
 
-    /** Ayrı bir arka plan işi yok: ayarlar açıkken, en çok günde bir. */
     fun checkIfDue() {
         val now = System.currentTimeMillis()
         if (!Prefs.autoUpdate || now - prefs.getLong("checked", 0) < DAY) return
@@ -115,7 +113,7 @@ class Updater(private val app: App) {
         try {
             return when (c.responseCode) {
                 200 -> json.decodeFromString(Release.serializer(), c.inputStream.bufferedReader().readText())
-                404 -> null // Henüz sürüm yayınlanmamış
+                404 -> null
                 else -> throw IOException("HTTP ${c.responseCode}")
             }
         } finally {
@@ -161,7 +159,6 @@ class Updater(private val app: App) {
         throw Rejected(message)
     }
 
-    /** Paket adı, imza ve sürüm bizimkiyle uyuşmuyorsa kurulum hiç başlamaz. */
     private fun verify(file: File) {
         val pm = app.packageManager
         val new = pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)

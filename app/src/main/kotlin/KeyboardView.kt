@@ -20,19 +20,16 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 interface KeyHost {
-    /** [touch]: parmağın tuş birimiyle yeri; düzeltme bunu kullanır. */
     fun onKey(key: Key, text: String, touch: FloatArray?)
     fun onDelete(repeat: Int)
     fun onDeleteSwipe(steps: Int, done: Boolean)
     fun onCursor(steps: Int)
     fun onGlide(points: List<FloatArray>)
-    /** Parmak gezerken: o ana kadarki yol. */
     fun onGliding(points: List<FloatArray>)
     fun onHold(key: Key): Boolean
     fun onPress()
 }
 
-/** Tuş takımı. Tek bir çizim yüzeyi: tuş başına görünüm yok, bu yüzden hızlı ve hafif. */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class KeyboardView(context: Context, private val host: KeyHost, private val popup: PopupLayer) : View(context) {
     var palette = Palette.of(context)
@@ -94,8 +91,6 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
 
     private fun point(x: Float, y: Float) = floatArrayOf(x / unit, y / rowHeight * 1.2f)
 
-    // ------------------------------------------------------------ Çizim
-
     private fun icon(data: String, size: Float, color: Int) = icons.getOrPut("$size$color$data") { Icon(data, px(size), color) }
 
     private fun drawIcon(canvas: Canvas, data: String, size: Float, color: Int, cx: Float, cy: Float) {
@@ -149,7 +144,6 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
         if (trail.size > 1 && Prefs.glideTrail) drawTrail(canvas)
     }
 
-    /** Parmağın izi: uçta kalın, geriye doğru incelip solar. */
     private fun drawTrail(canvas: Canvas) {
         val now = SystemClock.uptimeMillis() - trailBase
         val from = trail.indexOfFirst { now - it[2] < TRAIL }
@@ -159,7 +153,6 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
             val a = trail[i - 1]
             val b = trail[i]
             val fresh = (1f - (now - b[2]) / TRAIL).coerceIn(0f, 1f)
-            // Kelimenin başı da bütün iz boyunca biraz incelir; yoksa hızlı çizilen iz düz bir şerit olur.
             val along = .35f + .65f * i / trail.size
             trailPaint.color = blend(palette.key, palette.accent, .3f + .7f * fresh)
             trailPaint.strokeWidth = dp(1.5f) + dp(9.5f) * fresh * along
@@ -168,8 +161,6 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
         canvas.restoreToCount(layer)
         postInvalidateOnAnimation()
     }
-
-    // ------------------------------------------------------------ Dokunma
 
     private inner class Pointer(val id: Int, var key: Key, val x: Float, val y: Float, val time: Long) {
         var glide = false
@@ -196,7 +187,6 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
                 if (pointers.values.any { it.glide || it.options }) return true
-                // İkinci parmak indiğinde ilki sayılır: hızlı yazarken harf düşmez.
                 pointers.values.toList().forEach { if (it.key.act == Do.TEXT || it.key.act == Do.SPACE) finish(it) }
                 val key = hit(e.getX(i), e.getY(i)) ?: return true
                 val p = Pointer(e.getPointerId(i), key, e.getX(i), e.getY(i), e.eventTime)
@@ -233,7 +223,6 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
         val dx = x - p.x
         val dy = y - p.y
         when {
-            // İlk harfte beklenip seçenekler açılmış olsa da parmak uzaklaşınca kaydırma başlar.
             p.options -> if (canGlide(p) && (dy > rowHeight * .7f || popup.away(x + left(), y + top(), unit * .6f))) startGlide(p, x, y, time) else popup.move(x + left())
             p.glide -> {
                 trail += floatArrayOf(x, y, (time - trailBase).toFloat())
@@ -254,7 +243,6 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
             }
             canGlide(p) && hypot(dx, dy) > unit * .85f -> startGlide(p, x, y, time)
             p.key.act == Do.TEXT && hypot(dx, dy) > unit * .5f -> hit(x, y)?.let { k ->
-                // Parmak kayarsa bırakıldığı tuş sayılır.
                 if (k !== p.key && k.act == Do.TEXT) {
                     p.key = k
                     p.touch = point(x, y)
@@ -343,8 +331,6 @@ class KeyboardView(context: Context, private val host: KeyHost, private val popu
         if (Prefs.sound) context.getSystemService(android.media.AudioManager::class.java).playSoundEffect(android.media.AudioManager.FX_KEYPRESS_STANDARD, .4f)
     }
 
-    // ------------------------------------------------------------ TalkBack
-
     override fun dispatchHoverEvent(e: MotionEvent) = access.dispatchHoverEvent(e) || super.dispatchHoverEvent(e)
 
     private inner class Access : ExploreByTouchHelper(this) {
@@ -385,7 +371,6 @@ fun blend(a: Int, b: Int, t: Float): Int {
     return 0xFF000000.toInt() or c(16) or c(8) or c(0)
 }
 
-/** Basılan harfin büyütülmüş hâli ve uzun basınca çıkan seçenekler; tuşların üstüne çizilir. */
 class PopupLayer(context: Context) : View(context) {
     private var items: List<String> = emptyList()
     private var single = false
@@ -412,7 +397,6 @@ class PopupLayer(context: Context) : View(context) {
         cell = minOf(w.coerceAtLeast(dp(38f)), (width - dp(12f)) / list.size)
         val total = cell * list.size
         val from = (x + w / 2 - cell / 2).coerceAtMost(width - total - dp(6f)).coerceAtLeast(dp(6f))
-        // Sağa sığmazsa liste ters döner ki ilk seçenek hep parmağın üstünde kalsın.
         start = (((x + w / 2) - from) / cell).toInt().coerceIn(0, list.size - 1)
         if (start > 0) { items = list.toMutableList().apply { add(start.coerceAtMost(size - 1), removeAt(0)) } }
         picked = start
@@ -426,7 +410,6 @@ class PopupLayer(context: Context) : View(context) {
         val i = ((x - box.left) / cell).toInt().coerceIn(0, items.size - 1)
         if (i != picked) { picked = i; performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE); invalidate() }
     }
-    /** Parmak seçeneklerin yanından ya da üstünden iyice uzaklaştı mı? */
     fun away(x: Float, y: Float, by: Float) = x < box.left - by || x > box.right + by || y < box.top - by
     fun chosen(): String? = if (single) null else items.getOrNull(picked)
     fun hide() { if (items.isNotEmpty()) { items = emptyList(); invalidate() } }

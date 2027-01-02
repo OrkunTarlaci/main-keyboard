@@ -1,9 +1,7 @@
-"""Emoji, emoji birleştirme, Çince, Japonca ve klavye düzeni dosyalarını üretir (app/src/main/assets)."""
 import array, collections, json, math, pathlib, re, struct, sys, unicodedata
 V = pathlib.Path(sys.argv[1]); A = pathlib.Path(__file__).resolve().parent.parent / "app/src/main/assets"; A.mkdir(parents=True, exist_ok=True)
 sys.stdout.reconfigure(encoding="utf8")
 
-# ---------------------------------------------------------------- Emoji
 GRUP = {"Smileys & Emotion": "Smiley'ler ve İfadeler", "People & Body": "İnsanlar", "Animals & Nature": "Hayvanlar ve Doğa", "Food & Drink": "Yiyecek ve İçecek",
         "Travel & Places": "Seyahat ve Yerler", "Activities": "Etkinlikler", "Objects": "Nesneler", "Symbols": "Semboller", "Flags": "Bayraklar"}
 YENI = {"cracking face": "çatlayan yüz", "leftwards thumb sign": "sola bakan başparmak", "rightwards thumb sign": "sağa bakan başparmak", "monarch butterfly": "kral kelebeği",
@@ -27,7 +25,6 @@ def emoji():
         t = tr.get(b, (YENI.get(ad, ad), [])); n = en.get(b, (ad, []))
         kel = " ".join(dict.fromkeys(" ".join([*t[1], n[0], *n[1]]).lower().split()))
         r = [e, v, t[0] or ad, [], kel]; ana[b] = r; out.append(r)
-    # El ele tutuşan çiftler: ten rengi tek renkli tabanda da görünür
     with open(A / "emoji.txt", "w", encoding="utf8", newline="\n") as f:
         for r in out: f.write("#" + r[1] + "\n" if r[0] == "#" else "\t".join([r[0], r[1], r[2], " ".join(r[3]), r[4]]) + "\n")
     print("emoji", sum(1 + len(r[3]) for r in out if r[0] != "#"), "taban", len(ana))
@@ -48,9 +45,7 @@ def mutfak():
     (A / "mutfak.txt").write_text(" ".join(ad) + "\n" + " ".join(gun) + "\n", encoding="utf8", newline="\n")
     (A / "mutfak.bin").write_bytes(array.array("I", v).tobytes()); print("birleşim", len(v), "emoji", len(ad), "gün", len(gun), "uymayan adres", len(bozuk), bozuk[:2])
 
-# ---------------------------------------------------------------- Çevirmeli yazım (Çince, Japonca)
 def cevirmeli(ad, giris):
-    """giris: {okunuş: {yazılış: maliyet}}; düşük maliyet önce."""
     k = sorted(giris, key=lambda s: s.encode("utf-16-be")); kb, wb = [], []; ko, cs, wo, mal = array.array("i", [0]), array.array("i", [0]), array.array("i", [0]), array.array("H"); a = b = 0
     for x in k:
         kb.append(x); a += len(x.encode("utf-16-le")) // 2; ko.append(a)
@@ -75,7 +70,6 @@ def cince():
     for s in open(V / "jieba.txt", encoding="utf8"):
         w, f, *_ = s.split(); f = int(f)
         if f >= 3 and len(w) <= 7 and all(c in tek for c in w): kel.append((w, f)); top += f
-    # Günlük konuşma sıklığı (altyazılar) ağır basar: 你好 gibi kelimeler öne gelir.
     alt = {}
     for s in open(V / "freq/zh_cn.txt", encoding="utf8"):
         q = s.split()
@@ -107,10 +101,8 @@ def japonca():
         if n >= 200_000: break
     cevirmeli("ja", {k: v for k, v in g.items() if v})
 
-# ---------------------------------------------------------------- Düzenler
 Q, QZ = "q w e r t y u i o p / a s d f g h j k l / z x c v b n m", "q w e r t z u i o p / a s d f g h j k l / y x c v b n m"
 def inscript(taban, ek=""):
-    # Hint yazıları aynı sırayı paylaşır; harfler blok kaydırılarak bulunur.
     sat = ["ौ|औ ै|ऐ ा|आ ी|ई ू|ऊ ब|भ ह|ङ ग|घ द|ध ज|झ ड|ढ", "ो|ओ े|ए ्|अ ि|इ ु|उ प|फ र|ृ क|ख त|थ च|छ ट|ठ", "ं|ँ म|ण न|ञ व|ऋ ल|ळ स|श य|ष ः|़"]
     if taban == 0xB80: sat = ["ौ|औ ै|ऐ ा|आ ी|ई ू|ऊ ह|ङ ज|ञ ऱ ट", "ो|ओ े|ए ्|अ ि|इ ु|उ प र क|ः त च", "ॊ|ऒ ॆ|ऎ म|ण न|ऩ व|ऴ ल|ळ स|श य|ष"]
     kay = lambda c: c if c in "|" else (lambda x: x if unicodedata.category(x) != "Cn" else "")(chr(ord(c) - 0x900 + taban))

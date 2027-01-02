@@ -9,11 +9,9 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 
-/** Harflerin tuş takımındaki yeri; birim bir tuş genişliği. Düzeltme ve kaydırarak yazma bunu kullanır. */
 class KeyMap(private val at: Map<Char, FloatArray>) {
     operator fun get(c: Char): FloatArray? = at[c] ?: at[plain(c)]
 
-    /** [typed] yerine [wanted] yazılmak istenmiş olmasının bedeli; [touch] parmağın gerçek yeri. */
     fun cost(typed: Char, wanted: Char, touch: FloatArray?): Float {
         if (typed == wanted) return 0f
         if (plain(typed) == plain(wanted)) return .2f
@@ -38,7 +36,6 @@ class KeyMap(private val at: Map<Char, FloatArray>) {
 
 class Match(val word: String, val score: Float, val cost: Float, val proper: Boolean, val complete: Boolean)
 
-/** `araclar/sozluk.py` ile üretilen harf ağacı. */
 class Dict(source: ByteBuffer) {
     private val size: Int
     private val chars: CharArray
@@ -69,7 +66,6 @@ class Dict(source: ByteBuffer) {
         pairFrom = part(pairs * 4).asIntBuffer()
         pairStart = part((pairs + 1) * 4).asIntBuffer()
         pairTo = part(next * 4).asIntBuffer()
-        // Her düğümün altındaki en sık kelime: tamamlama ve budama bununla hızlanır.
         best = ByteArray(size)
         for (i in size - 1 downTo 0) {
             var m = freq[i].toInt() and 127
@@ -100,7 +96,6 @@ class Dict(source: ByteBuffer) {
 
     fun node(word: String): Int = find(word)
 
-    /** Bütün kelimeler; ağaç bir kez gezilir. */
     fun each(block: (String, Int) -> Unit) {
         val sb = StringBuilder()
         fun go(n: Int) {
@@ -111,7 +106,6 @@ class Dict(source: ByteBuffer) {
         go(0)
     }
 
-    /** 0: sözlükte yok, 1..127: sıklık. */
     fun frequency(word: String): Int = find(word).let { if (it < 0) 0 else freq[it].toInt() and 127 }
     fun proper(word: String): Boolean = find(word).let { it >= 0 && freq[it] < 0 }
 
@@ -120,7 +114,6 @@ class Dict(source: ByteBuffer) {
         var n = node
         while (n > 0) {
             sb.append(chars[n])
-            // Düğümler genişlik öncelikli sırada: ebeveyn, first dizisinde ikili aramayla bulunur.
             var lo = 0
             var hi = n
             while (lo < hi) {
@@ -133,10 +126,8 @@ class Dict(source: ByteBuffer) {
         sb.reverse().toString()
     }
 
-    /** En sık [n] kelime. */
     fun top(n: Int): List<String> = (0 until size).filter { freq[it].toInt() != 0 }.sortedByDescending { freq[it].toInt() and 127 }.take(n).map(::text)
 
-    /** Bu kelimeden sonra en çok gelen kelimeler, sırayla. */
     fun next(word: String): List<String> {
         val node = find(word)
         if (node < 0) return emptyList()
@@ -151,7 +142,6 @@ class Dict(source: ByteBuffer) {
         return emptyList()
     }
 
-    /** Yazılana benzeyen ve onunla başlayan kelimeler, en olasıdan başlayarak. */
     fun search(typed: String, keys: KeyMap, touches: List<FloatArray?>?, count: Int = 8, suffixes: Suffixes? = null, boost: (String) -> Float = { 0f }): List<Match> {
         val n = typed.length
         if (n == 0 || n > 30) return emptyList()
@@ -180,7 +170,6 @@ class Dict(source: ByteBuffer) {
         }
 
         fun complete(root: Int, cost: Float, max: Int) {
-            // En sık dallardan başlayan arama: birkaç adımda en iyi tamamlamalar bulunur.
             class Open(val node: Int, val text: String, val rank: Int, val word: Boolean)
             val queue = PriorityQueue<Open>(16) { a, b -> b.rank - a.rank }
             fun expand(node: Int, text: String) {
@@ -206,13 +195,11 @@ class Dict(source: ByteBuffer) {
             }
         }
 
-        // Yanlışlıkla basılan harf çoğunlukla komşu tuştur; uzaktaki bir harfin fazladan basılması daha seyrektir.
         val drop = FloatArray(n) { i ->
             fun near(j: Int) = j in 0 until n && keys.cost(typed[i], typed[j], null) < KeyMap.FAR
             if (i > 0 && typed[i] == typed[i - 1]) .5f else if (near(i - 1) || near(i + 1)) 1f else 1.15f
         }
 
-        /** Gövdeden sonrasını ek kurallarıyla sürdürür. [hold]: yer değiştirmiş iki harften beklenen ikincisi. */
         fun inflect(root: Int, flags: Int, from: Int, spent: Float) {
             val s = suffixes!!
             val stem = sb.toString()
@@ -249,7 +236,6 @@ class Dict(source: ByteBuffer) {
                             return
                         }
                         if (i == n) {
-                            // Yazılan ekin ortasında bitti: ekin kalanı tamamlama sayılır.
                             if (k > 0 && cost <= 1f && Suffixes.complete(arc.to)) { val m = sb.length; sb.append(text, k, text.length); put(cost, depth + 1, text.length - k); sb.setLength(m) }
                             if (cost + .95f > limit) return
                         } else if (cost + drop[i] <= limit) letters(k, i + 1, cost + drop[i], null)
@@ -279,7 +265,6 @@ class Dict(source: ByteBuffer) {
                 offer(node, cost, 0)
                 complete(node, cost, if (cost == 0f) count else 2)
             } else {
-                // Fazladan basılmış harf
                 val skip = cost + drop[i]
                 if (n > 2 && skip <= limit) walk(node, i + 1, skip)
             }
@@ -292,14 +277,12 @@ class Dict(source: ByteBuffer) {
                         walk(c, i + 1, s)
                         sb.setLength(sb.length - 1)
                     }
-                    // Unutulmuş harf
                     val m = cost + if (ch == '\'' || ch == '-') .15f else if (sb.isNotEmpty() && sb.last() == ch) .5f else .95f
                     if (m <= limit && i > 0) {
                         sb.append(ch)
                         walk(c, i, m)
                         sb.setLength(sb.length - 1)
                     }
-                    // Yer değiştirmiş iki harf
                     if (i + 1 < n && ch == typed[i + 1] && ch != typed[i] && cost + .7f <= limit) {
                         val g = child(c, typed[i])
                         if (g >= 0) {
@@ -315,7 +298,6 @@ class Dict(source: ByteBuffer) {
         return found.values.sortedByDescending { it.score }.take(count)
     }
 
-    /** Parmağın çizdiği yola en uygun kelimeler. [path] eşit aralıklı noktalar, birim tuş genişliği. */
     fun glide(path: List<FloatArray>, keys: KeyMap, count: Int = 6, boost: (String) -> Float = { 0f }): List<Match> {
         val m = path.size
         if (m < 3) return emptyList()
@@ -358,14 +340,12 @@ class Dict(source: ByteBuffer) {
     companion object {
         const val UNIT = .11f
         const val WEIGHT = 4.4f
-        /** Sözlüğe girmemiş ekli kelimenin puanı: listedeki seyrek kelimeler kadar. */
         const val RARE = .2f
         const val GLIDE = 2.6f
         fun userScore(count: Int) = 5.2f + min(3f, ln(count.toFloat()) * .7f)
     }
 }
 
-/** Yolun kelimeyle örtüşme bedeli: durum[j], son harfin yolun j. noktasına düştüğü en ucuz eşleşme. */
 class GlideCost(private val path: List<FloatArray>, private val keys: KeyMap) {
     private val m = path.size
     private val gap = hypot(path[1][0] - path[0][0], path[1][1] - path[0][1]).coerceAtLeast(.05f)
@@ -384,7 +364,6 @@ class GlideCost(private val path: List<FloatArray>, private val keys: KeyMap) {
             for (k in 0..j) {
                 if (state[k] >= low) continue
                 val arc = (j - k) * gap
-                // Yol iki harf arasındaki düz çizgiden ne kadar uzunsa o kadar olası değil.
                 val v = state[k] + if (arc >= straight) max(0f, arc - straight - .2f) * .9f else max(0f, straight - arc - SLACK) * .8f
                 if (v < low) low = v
             }
@@ -417,10 +396,8 @@ class GlideCost(private val path: List<FloatArray>, private val keys: KeyMap) {
 
     companion object {
         const val INF = 1000f
-        /** Köşeyi kesen parmağın yolu iki harfin arasından bu kadar kısa olabilir. */
         const val SLACK = .9f
 
-        /** Ham dokunuş noktalarını eşit aralıklı en çok 40 noktaya indirir. */
         fun resample(points: List<FloatArray>): List<FloatArray> {
             var total = 0f
             for (i in 1 until points.size) total += hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
@@ -448,7 +425,6 @@ class GlideCost(private val path: List<FloatArray>, private val keys: KeyMap) {
     }
 }
 
-/** Yazılanın, [word] kelimesinin başına uyma bedeli (kullanıcının kendi kelimeleri için). */
 fun prefixCost(typed: String, word: String, keys: KeyMap): Float {
     val n = typed.length
     val w = min(word.length, n + 2)
@@ -460,7 +436,6 @@ fun prefixCost(typed: String, word: String, keys: KeyMap): Float {
         for (j in 1..w) next[j] = min(row[j - 1] + keys.cost(typed[i - 1], word[j - 1], null), min(row[j] + 1f, next[j - 1] + .95f))
         row = next
     }
-    // Kelimenin kalanı tamamlama sayılır.
     var low = 9f
     for (j in max(0, n - 1)..w) low = min(low, row[j])
     return low

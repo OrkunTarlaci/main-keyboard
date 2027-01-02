@@ -25,7 +25,6 @@ enum class Tool(val title: String, val icon: String, val opens: Boolean = false,
     CIKARTMA("Çıkartma", Glyphs.STICKER, true, false), AYARLAR("Ayarlar", Glyphs.SETTINGS_FILL, true), CEVIRI("Çeviri", Glyphs.TRANSLATE, true),
 }
 
-/** Araç menüsü: sayfa başına altı hap, altta noktalar ve düzenleme düğmesi. */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class ToolsPanel(context: Context, private val ime: Ime, private val palette: Palette) : FrameLayout(context) {
     private val order: MutableList<Tool> = (Prefs.tools.split(' ').mapNotNull { id -> Tool.entries.find { it.name == id } } + Tool.entries).distinct().toMutableList()
@@ -66,7 +65,6 @@ class ToolsPanel(context: Context, private val ime: Ime, private val palette: Pa
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { if (w != ow || h != oh) post { fill() } }
 
-    /** Klavye alçaltılınca satırlar da sıkışır; alttaki kalem kesilmez. */
     private val fit get() = if (height == 0) 1f else (height / dp(212f)).coerceIn(.5f, 1f)
     private fun place(v: View, top: Float, tall: Float) { v.layoutParams = (v.layoutParams as LayoutParams).apply { topMargin = px(top * fit); height = px(tall * fit) } }
 
@@ -87,7 +85,6 @@ class ToolsPanel(context: Context, private val ime: Ime, private val palette: Pa
         holder.addView(View(context), fp(w * pages, 1))
         val pinned = Prefs.pinned.split(' ')
         val pill = (w - px(48f) - px(8.6f)) / 2
-        // Tek el ve yüzen klavyede haplar dardır; boşluklar azalır ki ad sığsın.
         val slim = if (pill < px(150f)) .5f else 1f
         order.forEachIndexed { i, t ->
             val (x, y) = at(i, w)
@@ -155,7 +152,6 @@ class ToolsPanel(context: Context, private val ime: Ime, private val palette: Pa
     }
 }
 
-/** Başlıklı panellerin ortak üst satırı. */
 fun Context.panelTop(palette: Palette, title: String, back: () -> Unit, extra: LinearLayout.() -> Unit = {}) = row {
     addView(IconView(context, Glyphs.ARROW_BACK, "Geri", palette, 22f).apply { circle(null); setOnClickListener { back() } }, lp(px(40f), px(40f)))
     addView(label(title, 16f, palette.text), lp(0, FILL, 1f).apply { leftMargin = px(8f) })
@@ -207,7 +203,6 @@ class ClipPanel(context: Context, private val ime: Ime, private val palette: Pal
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class EditPanel(context: Context, private val ime: Ime, private val palette: Palette) : LinearLayout(context) {
     private var selecting = false
-    /** Alçak klavyede tuş araları daralır ki yazılar kırpılmasın. */
     private val gap = if (ime.bodyHeight() < px(200f)) px(1.5f) else px(3f)
     private val select = context.label("Seç", 15f, palette.text).apply { gravity = Gravity.CENTER }
 
@@ -299,7 +294,6 @@ class ThemePanel(context: Context, ime: Ime, palette: Palette) : ScrollView(cont
     }
 }
 
-/** Dil listeleri: klavye dili seçimi ve çeviri dili seçimi. */
 @SuppressLint("ViewConstructor")
 class PickPanel(context: Context, ime: Ime, palette: Palette, title: String, items: List<Lang>, chosen: String?, marked: Set<String>, footer: Pair<String, () -> Unit>?, back: () -> Unit, pick: (Lang) -> Unit) : LinearLayout(context) {
     init {
@@ -334,7 +328,6 @@ class PickPanel(context: Context, ime: Ime, palette: Palette, title: String, ite
     }
 }
 
-/** Yükseklik ayarı: tutamacı sürükle, bırakınca kalır. */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class ResizePanel(context: Context, private val ime: Ime, palette: Palette) : FrameLayout(context) {
     init {

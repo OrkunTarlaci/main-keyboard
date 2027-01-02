@@ -19,7 +19,6 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
-/** Tek emoji; sistemde çizimi yoksa paketle gelen yazı tipini kullanır. */
 @SuppressLint("ViewConstructor")
 class EmojiCell(context: Context, private val palette: Palette, private val size: Float = 31f) : View(context) {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = palette.text }
@@ -54,7 +53,6 @@ class EmojiCell(context: Context, private val palette: Palette, private val size
 
 private class Hold<V : View>(val view: V) : RecyclerView.ViewHolder(view)
 
-/** Birleştirilmiş emojiler şeridi. */
 @SuppressLint("ViewConstructor")
 class MixBar(context: Context, private val ime: Ime, private val palette: Palette) : LinearLayout(context) {
     private var list: List<Kitchen.Mix> = emptyList()
@@ -251,7 +249,6 @@ class EmojiPanel(context: Context, private val ime: Ime, private val palette: Pa
         last = text
     }
 
-    /** Ten rengi ve benzeri çeşitler. */
     private fun variants(e: Emo) {
         val all = listOf(e.text) + e.variants
         val rows = if (all.size > 6) listOf(all.take(1)) + all.drop(1).chunked(5) else listOf(all)
@@ -278,7 +275,6 @@ class EmojiPanel(context: Context, private val ime: Ime, private val palette: Pa
     fun close(): Boolean { val c = card ?: return false; removeView(c); card = null; return true }
 }
 
-/** Basılı tutunca yineleyen düğme. */
 @SuppressLint("ClickableViewAccessibility")
 class Repeat(private val act: (Int) -> Unit) : View.OnTouchListener {
     private var n = 0
@@ -297,7 +293,6 @@ class Repeat(private val act: (Int) -> Unit) : View.OnTouchListener {
     }
 }
 
-/** Emoji arama: yazı alanı ve sonuçlar; altında normal klavye durur. */
 @SuppressLint("ViewConstructor")
 class EmojiSearch(context: Context, private val ime: Ime, private val palette: Palette) : LinearLayout(context) {
     val field = InnerField(context, palette, "Emoji ara", ime)
